@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://framesrc.dev/schema/0.1/config.schema.json",
+  "title": "framesrc project config (framesrc.config.json)",
+  "description": "Optional file at a project's root. Declares the libraries (other design projects) whose components and tokens this project uses.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string" },
+    "libraries": {
+      "description": "Alias -> path to the library's project folder, relative to this file. Reference a library component as 'alias:name', e.g. 'ds:forms/button'. The library's tokens join this project's token set.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]*$" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "$extensions": { "type": "object" }
+  },
+  "additionalProperties": false
+}

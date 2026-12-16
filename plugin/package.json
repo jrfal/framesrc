@@ -1,0 +1,17 @@
+{
+  "name": "framesrc-figma-plugin",
+  "license": "Apache-2.0",
+  "version": "1.0.0",
+  "scripts": {
+    "typecheck": "tsc",
+    "build": "tsc && esbuild src/code.ts --bundle --target=es2017 --outfile=dist/code.js && mkdir -p dist && cp src/ui.html dist/ui.html",
+    "watch": "esbuild src/code.ts --bundle --target=es2017 --outfile=dist/code.js --watch",
+    "test": "esbuild test/entry.ts --bundle --format=esm --target=es2020 --outfile=test/dist/entry.mjs --log-level=warning && npm run -s build && node test/roundtrip.mjs ../example > test/dist/roundtrip.log && node test/messages.mjs ../example && node test/libraries.mjs && grep -E \"^(PASS|FAIL)\" test/dist/roundtrip.log"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.143.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "private": true
+}

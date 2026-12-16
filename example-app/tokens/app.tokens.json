@@ -1,0 +1,9 @@
+{
+  "color": {
+    "brand": {
+      "$type": "color",
+      "mark": { "$value": "{palette.blue-600}" },
+      "nav": { "$value": "{color.surface.raised}" }
+    }
+  }
+}

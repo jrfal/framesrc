@@ -1,0 +1,135 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 12px/1.45 Inter, system-ui, sans-serif; color: var(--figma-color-text, #222); background: var(--figma-color-bg, #fff); }
+  main { padding: 12px; display: flex; flex-direction: column; gap: 10px; height: 100vh; box-sizing: border-box; }
+  label { display: flex; flex-direction: column; gap: 4px; color: var(--figma-color-text-secondary, #666); }
+  input { font: inherit; padding: 6px 8px; border: 1px solid var(--figma-color-border, #ddd); border-radius: 6px; background: transparent; color: inherit; }
+  .row { display: flex; gap: 8px; }
+  button { font: inherit; font-weight: 600; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--figma-color-border, #ddd); background: transparent; color: inherit; cursor: pointer; flex: 1; }
+  button.primary { background: var(--figma-color-bg-brand, #0d99ff); color: var(--figma-color-text-onbrand, #fff); border-color: transparent; }
+  button:disabled { opacity: .5; cursor: default; }
+  .hint { color: var(--figma-color-text-secondary, #666); margin: 0; }
+  #changes { display: none; border: 1px solid var(--figma-color-border, #ddd); border-radius: 6px; padding: 8px; }
+  #changes ul { margin: 6px 0 8px; padding-left: 16px; max-height: 120px; overflow: auto; font-family: ui-monospace, monospace; }
+  #log { flex: 1; overflow: auto; margin: 0; padding: 8px; border-radius: 6px; background: var(--figma-color-bg-secondary, #f5f5f5); font: 11px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+  .warn { color: var(--figma-color-text-warning, #b86200); }
+  .error { color: var(--figma-color-text-danger, #d22); }
+</style>
+</head>
+<body>
+<main>
+  <label>Local server <input id="server" spellcheck="false"></label>
+  <p class="hint">Run <code>node tools/serve.mjs &lt;project-dir&gt;</code> in your repo first.</p>
+  <div class="row">
+    <button id="pull" class="primary">Pull from repo</button>
+    <button id="push">Push to repo…</button>
+  </div>
+  <div id="changes">
+    <strong id="changes-title"></strong>
+    <ul id="changes-list"></ul>
+    <div class="row"><button id="write" class="primary">Write files</button><button id="cancel">Cancel</button></div>
+  </div>
+  <div id="confirm" style="display:none; border:1px solid var(--figma-color-border-warning, #e8a33d); border-radius:6px; padding:8px">
+    <div id="confirm-files">
+    <strong>Figma has changes that aren't in the repo yet</strong>
+    <ul id="confirm-list" style="margin:6px 0 8px; padding-left:16px; font-family:ui-monospace,monospace"></ul>
+    <p class="hint">Pulling replaces them with the repo version. Push first to keep them.</p>
+    </div>
+    <div id="confirm-dropped" style="display:none">
+      <strong>Instance overrides the format can't save</strong>
+      <ul id="confirm-dropped-list" style="margin:6px 0 8px; padding-left:16px"></ul>
+      <p class="hint">Pushing won't keep these and pulling removes them. To keep one, add a prop to the component and set it on the instance.</p>
+    </div>
+    <div class="row" style="margin-top:8px"><button id="pull-anyway">Pull anyway</button><button id="pull-cancel">Cancel</button></div>
+  </div>
+  <pre id="log"></pre>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const post = (msg) => parent.postMessage({ pluginMessage: msg }, "*");
+  let pending = null;
+
+  function log(lines, clear) {
+    if (clear) $("log").textContent = "";
+    for (const l of lines) {
+      const div = document.createElement("div");
+      div.className = l.level;
+      div.textContent = (l.level === "info" ? "" : l.level + ": ") + l.msg;
+      $("log").appendChild(div);
+    }
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+  function busy(on) { for (const b of ["pull", "push", "write"]) $(b).disabled = on; }
+  const server = () => $("server").value.replace(/\/$/, "");
+
+  async function fetchProject() {
+    const res = await fetch(server() + "/project");
+    if (!res.ok) throw new Error(`server answered ${res.status}`);
+    return res.json();
+  }
+
+  $("server").addEventListener("change", () => post({ type: "save-settings", server: server() }));
+
+  async function pull(force) {
+    busy(true); log([{ level: "info", msg: "Fetching project…" }], true);
+    try { post({ type: "pull", bundle: await fetchProject(), force }); }
+    catch (e) { log([{ level: "error", msg: `Couldn't reach ${server()}: ${e.message}` }]); busy(false); }
+  }
+  $("pull").onclick = () => pull(false);
+  $("pull-anyway").onclick = () => { $("confirm").style.display = "none"; pull(true); };
+  $("pull-cancel").onclick = () => { $("confirm").style.display = "none"; };
+  $("push").onclick = async () => {
+    busy(true); log([{ level: "info", msg: "Reading Figma…" }], true);
+    try { post({ type: "push", bundle: await fetchProject() }); }
+    catch (e) { log([{ level: "error", msg: `Couldn't reach ${server()}: ${e.message}` }]); busy(false); }
+  };
+  $("write").onclick = async () => {
+    busy(true);
+    try {
+      const res = await fetch(server() + "/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(pending) });
+      const out = await res.json();
+      if (!res.ok) throw new Error(out.error || res.status);
+      log([{ level: "info", msg: `Wrote ${out.written.length} files.` }]);
+      if (out.validation) log([{ level: out.validationOk ? "info" : "warn", msg: "Validator:\n" + out.validation }]);
+      post({ type: "notify", text: `Wrote ${out.written.length} files` });
+    } catch (e) { log([{ level: "error", msg: `Write failed: ${e.message}` }]); }
+    $("changes").style.display = "none"; pending = null; busy(false);
+  };
+  $("cancel").onclick = () => { $("changes").style.display = "none"; pending = null; };
+
+  onmessage = (e) => {
+    const msg = e.data.pluginMessage;
+    if (!msg) return;
+    if (msg.type === "settings") $("server").value = msg.server;
+    if (msg.type === "pulled" || msg.type === "failed") { log(msg.log); log([{ level: "info", msg: msg.type === "pulled" ? "Done." : "Failed." }]); busy(false); }
+    if (msg.type === "confirm-pull") {
+      busy(false);
+      $("confirm-list").innerHTML = "";
+      for (const f of msg.files) { const li = document.createElement("li"); li.textContent = f; $("confirm-list").appendChild(li); }
+      const dropped = msg.dropped ?? [];
+      $("confirm-dropped-list").innerHTML = "";
+      for (const f of dropped) { const li = document.createElement("li"); li.textContent = f; $("confirm-dropped-list").appendChild(li); }
+      $("confirm-dropped").style.display = dropped.length ? "block" : "none";
+      $("confirm-files").style.display = msg.files.length ? "block" : "none";
+      $("confirm").style.display = "block";
+      log([{ level: "warn", msg: "Pull paused: unpushed Figma changes." }]);
+    }
+    if (msg.type === "changes") {
+      log(msg.log);
+      const files = [...Object.keys(msg.changes.json), ...Object.keys(msg.changes.base64)];
+      busy(false);
+      if (!files.length) { log([{ level: "info", msg: "No changes: the repo already matches Figma." }]); return; }
+      pending = msg.changes;
+      $("changes-title").textContent = `${files.length} file${files.length === 1 ? "" : "s"} will change`;
+      $("changes-list").innerHTML = "";
+      for (const f of files) { const li = document.createElement("li"); li.textContent = f; $("changes-list").appendChild(li); }
+      $("changes").style.display = "block";
+    }
+  };
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build output (npm run build in plugin/)
+plugin/dist/
+plugin/test/dist/
+
+# Renderer output (npm run render)
+render.html
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Logs and env
+*.log
+npm-debug.log*
+.env
+.env.*

@@ -1,0 +1,86 @@
+# framesrc
+
+framesrc is a file format for UI designs that live in your repo, next to the code they describe. Design tokens, components and screens are plain JSON files, so they're easy to review in a pull request, easy for agents to read and write, and easy for any tool to build on. Visual editors, like Figma through the included plugin, edit the files. **The files are the source of truth, and an editor is a view of them.**
+
+The format is defined in **[SPEC.md](SPEC.md)** (version 0.1, draft).
+
+## What it looks like
+
+```
+tokens/base.tokens.json        design tokens (DTCG 2025.10)
+components/forms/button.json   one component per file
+screens/team.json              one screen per file
+assets/icons/arrow-right.svg   images and icons
+framesrc.config.json           optional: other projects used as libraries
+```
+
+A component is a tree of nodes with props:
+
+```json
+{
+  "kind": "component",
+  "name": "forms/button",
+  "props": {
+    "variant": { "type": "enum", "values": ["primary", "secondary"], "default": "primary" },
+    "label": { "type": "string", "default": "Button" }
+  },
+  "root": {
+    "id": "root",
+    "type": "box",
+    "layout": { "direction": "row", "align": "center", "padding": ["{space.2}", "{space.4}"] },
+    "fill": "{color.action.primary}",
+    "radius": "{radius.md}",
+    "children": [
+      { "id": "label", "type": "text", "text": "{props.label}", "style": "{type.label}", "color": "{color.text.on-action}" }
+    ]
+  },
+  "variants": {
+    "variant=secondary": { "root": { "fill": "{color.action.secondary}" }, "label": { "color": "{color.text.primary}" } }
+  }
+}
+```
+
+A screen uses it through an instance, setting only the props the component declares:
+
+```json
+{ "id": "invite", "type": "instance", "component": "forms/button", "props": { "label": "Invite member" } }
+```
+
+In short:
+
+- five node types: `box`, `text`, `image`, `vector` and `instance`;
+- layout and sizing words from CSS: flex and grid, with `hug`, `fill` or a fixed size;
+- values are tokens (`{color.text.primary}`), component props (`{props.label}`) or literals;
+- rich text is an array of runs, each with its own style or color;
+- variants are style patches on top of the base tree;
+- a project can use another project's components and tokens as a library (`ds:forms/button`);
+- tool-specific data goes in `$extensions`, which every tool keeps.
+
+See [`example/`](example/) for a small design system with a screen, and [`example-app/`](example-app/) for a project that uses it as a library.
+
+## Tools
+
+```
+npm install
+node tools/validate.mjs <project-dir> [--strict]   # check a project
+node tools/render.mjs <project-dir> [out.html]     # render it to HTML/CSS
+node tools/serve.mjs <project-dir>                 # serve it to the Figma plugin
+```
+
+- **The validator** checks the schema and the rules in [SPEC.md §12.1](SPEC.md#121-validators). It exits with code 1 on errors, so it can run in CI or a pre-commit hook. `--strict` makes literal colors an error rather than a warning.
+- **The renderer** turns a project's screens into static HTML, plus a sheet showing each component's variants. It's the reference for how designs should look.
+- **[`tools/format-json.mjs`](tools/format-json.mjs)** is the canonical formatter ([SPEC.md §13](SPEC.md#13-canonical-formatting)). Tools that write files should use it, so diffs stay small.
+- **The Figma plugin** in [`plugin/`](plugin/) pulls a project into Figma and pushes edits back. See [plugin/README.md](plugin/README.md).
+
+The JSON Schemas are in [`schema/`](schema/). Point a file's `$schema` at `schema/design.schema.json` to get validation in your editor.
+
+## Status
+
+framesrc is at 0.1. Until 1.0, any release may change the format; [SPEC.md §11](SPEC.md#11-versioning) describes the versioning rules, including what 1.0 will promise. Known gaps, such as slots, interaction states and responsive layouts, are listed in [SPEC.md §14](SPEC.md#14-not-in-01).
+
+## License
+
+Copyright © the framesrc authors.
+
+- The specification ([SPEC.md](SPEC.md)) is licensed under [Creative Commons Attribution 4.0](LICENSE-SPEC) (CC-BY-4.0). You can copy, adapt and republish it, including commercially, as long as you credit it.
+- Everything else, including the schemas, tools, Figma plugin and examples, is licensed under the [Apache License 2.0](LICENSE).

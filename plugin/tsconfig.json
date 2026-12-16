@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "es2017",
+    "lib": ["es2019"],
+    "strict": true,
+    "noEmit": true,
+    "module": "esnext", "moduleResolution": "bundler",
+    "typeRoots": ["./node_modules/@types", "./node_modules/@figma"],
+    "skipLibCheck": false,
+    "types": ["plugin-typings"]
+  },
+  "include": ["src/**/*.ts"]
+}

@@ -1,0 +1,101 @@
+# AGENTS.md
+
+Context for agents working in this repo. (Claude Code reads `CLAUDE.md`; symlink or copy this file to that name if needed.)
+
+## What this is
+
+This repo holds **framesrc**, a design format: design files committed next to code. An agent reads them to build UI, and canvas editors edit them. **The format is the source of truth. Editors are views.** There are two editors:
+
+- the owner's own Figma-like canvas editor (separate codebase, not in this repo yet)
+- Figma, through the plugin in `plugin/`
+
+Goals, in priority order:
+
+1. A format that is as simple as possible and has no Figma-specific quirks.
+2. Easy for LLMs to read and write.
+3. Clean git diffs.
+4. Lossless round trips through each editor.
+
+## Layout
+
+```
+schema/design.schema.json   JSON Schema (2020-12) for component and screen files
+schema/config.schema.json   JSON Schema for framesrc.config.json (libraries)
+tools/project.mjs           loads a project + its libraries; resolves "alias:name". Shared by validate and render
+tools/validate.mjs          schema + cross-file checks (refs, token types, variants, instances, assets, cycles)
+tools/render.mjs            reference renderer -> static HTML/CSS. SPEC.md defines meaning; render must match it
+tools/serve.mjs             local HTTP server the Figma plugin talks to (GET /project, POST /files)
+tools/format-json.mjs       canonical JSON formatting; every writer must use it
+example/                    tokens/, components/, screens/, assets/; must always validate
+example-app/                project that uses example/ as library "ds"; must always validate
+test/libraries.test.mjs     validator + renderer tests for libraries (npm test at the root)
+plugin/                     Figma plugin (TypeScript, esbuild), see plugin/README.md
+SPEC.md                     the format spec (normative, for tool builders). Keep it in sync with schema/ and tools/
+README.md                   short introduction and quick start
+```
+
+## Format decisions (settled, don't revisit without asking)
+
+- **JSON**, with one component or one screen per file. A file's `name` matches its path: `forms/button` ↔ `components/forms/button.json`.
+- **Tokens use DTCG 2025.10**, unchanged, in `tokens/*.tokens.json`. References use DTCG alias syntax, `{group.token}`. `{props.name}` references a component prop, so `props` is a reserved token group name.
+- **Tool-specific data** goes in `$extensions` under reverse-domain keys (`com.figma`, …), on files or nodes. Tools must keep keys they don't understand.
+- **Layout vocabulary comes from CSS, not Figma**: flex/grid `layout`, sizing is `hug` | `fill` | fixed, and `padding`/`radius` use CSS shorthand order.
+- **Five node types**: `box`, `text`, `image`, `vector`, `instance`. `id` is stable and unique within a file, and editors must keep it unchanged.
+- **Instances set only declared props.** There are no arbitrary overrides; every customization point is part of the component's API.
+- **Variants are patches**, keyed by node id, on top of the base tree. Keys look like `prop=value` or `a=x,b=y`. Every matching patch applies in file order, and each property is replaced whole, never merged. Patches change styles only, never structure.
+- **A value is a whole reference or a literal.** There's no string interpolation.
+- **Rich text is an array of runs**: `"text": ["a ", { "text": "b", "style": …, "color": … }]`. A run's `style`/`color` replace the node's whole. Runs are literal: no references (SPEC.md §4.3.1). In Figma they map to styled ranges (`setRange*`, `getStyledTextSegments`); the mock models per-character styles.
+- **An instance without its own width/height uses its component root's.** The renderer and the plugin both follow this rule.
+- **Libraries**: `framesrc.config.json` maps aliases to other project folders. `ds:forms/button` names a library component. A name without an alias is the project's own. Every name and asset path resolves against the project whose file wrote it, prop values included. Library tokens join one shared DTCG namespace, and a duplicate token is an error.
+- **Grid children that hug do not stretch.** This differs from the CSS default, and the renderer overrides CSS to match Figma.
+
+## Figma plugin architecture
+
+- **Pull** (`plugin/src/importer.ts`, `tokens.ts`):
+  - DTCG → variables, one collection per token file with a `Default` mode; typography → text styles; shadow → effect styles.
+  - Components → components, or component sets when they have enum props or booleans that drive variants. string/boolean/component props become TEXT/BOOLEAN/INSTANCE_SWAP properties.
+  - Screens → frames.
+  - Pages are named `Components` and `Screens`.
+  - Existing nodes are rebuilt **in place**, so instances elsewhere stay linked.
+- **Push** (`plugin/src/exporter.ts`): derives JSON from Figma, then overlays the **snapshot**, then normalizes (drops defaults, keeps the original key order). Variant files are rebuilt as diffs against the default variant: single-prop patches first, then multi-prop combinations.
+- **Snapshots are the key mechanism.** On pull, every node stores `{original, derived}` in shared plugin data (namespace `framesrc`, key `snap`). On push, any property whose derived value still matches `snap.derived` is written as `snap.original`. That keeps lossy mappings lossless while they're untouched, and limits diffs to real edits. If you change what `deriveNode` returns, snapshots made by older pulls stop matching, so re-pull after deploying.
+- **Other plugin data**: `id` (file node id), `design`, `kind`, `file`, `snapProps`, `image`, `vector`, `absolute`; `token`/`type`/`file` on variables and styles; `managedTokens` on the document.
+- **Direct instance overrides** (editing a layer inside an instance instead of setting a prop) can't be stored in the format. Push reads `instance.overrides`, ignores changes that the instance's own props drive, and reports the rest as warnings plus `FileChanges.dropped`; no file changes. A prop binding inside a *nested* instance doesn't count, because the outer file can't set it per instance.
+- **Libraries** (`src/libraries.ts`): the server's bundle carries library files in `deps`, keyed like `tools/project.mjs` (`ds:`). The importer resolves every name against the project of the design that wrote it, and registers components under global names (`ds:forms/button`). For each library component the project needs, pull links it by the key in `$extensions["com.figma"].key`; without a key, or if the import fails, it builds a local copy on the `Libraries` page (plugin data `library`), and it removes copies that are no longer needed. Push records `comp.key` for components whose publish status isn't `UNPUBLISHED`. Remote components can't carry this plugin's data, so the exporter maps them back to names through those keys (`setLibraryNames`). Library token files get key-prefixed paths (`ds:tokens/base.tokens.json`) and are never exported. Their variables and styles link the same way (`linkLibraryTokens` in `tokens.ts`). A token file records `$extensions["com.figma"] = { collection, styles: { path: key } }` at its root. Pull lists the collection with `teamLibrary.getVariablesInLibraryCollectionAsync`, matches variables by name, and imports them with `importVariableByKeyAsync`; styles come from `importStyleByKeyAsync`. Anything it can't link is copied locally, and copies that are no longer needed are removed. Remote variables are read-only, so pull never sets their values.
+- **Pull checks first.** It refuses to overwrite unpushed Figma edits unless forced. That includes dropped overrides, which push can't save but pull would wipe.
+- **Push never deletes** repo files.
+- **Push keeps ids unique.** A copied layer can carry the original's plugin data, and so its id. The first layer in the tree keeps the id, and later ones get new ids, with a warning. New ids avoid every id the design already uses (`ctx.reserved`, all variants of a set), not just the ones exported so far. Whether Figma copies plugin data when a layer is duplicated hasn't been checked.
+- **The server** sends the project plus its libraries (`deps`, read-only), only writes under `tokens/`, `components/`, `screens/` and `assets/`, listens on 127.0.0.1:4400, runs the validator after each write, and exits with an error if the project folder has no design files.
+
+## Commands
+
+```
+npm install && npm run validate          # root: validate example/ and example-app/
+npm test                                 # root: library tests (validator + renderer)
+node tools/render.mjs example out.html   # render a project
+node tools/serve.mjs example             # server for the plugin (run from the repo root)
+cd plugin && npm install
+npm run build                            # tsc typecheck + esbuild -> dist/
+npm test                                 # round-trip + message-flow tests against the mock Figma API
+```
+
+Before finishing any change, run all of these and make sure they pass: `npm run validate`, `npm test` (root), `cd plugin && npm test`, and `npx tsc`.
+
+## Testing caveats
+
+- **`plugin/test/mock-figma.mjs`** is a hand-written stand-in for the plugin API. It stores properties but **does not compute auto layout**, so it can't show how things look.
+- **Tests check sizing modes directly**, `layoutSizingHorizontal`/`Vertical` and so on, because the files alone don't show them. A real bug, cards collapsing to hug width, got past file-only tests. When you change the importer, add assertions on the Figma-side properties, not just the round-tripped JSON.
+- **Real Figma is the final check.** The plugin type-checks against `@figma/plugin-typings` and has been run in the owner's Figma once (the team screen); the sizing fix came from that run. Treat anything not yet tried in real Figma as unverified, and say so.
+- **If you add a Figma API call**, extend the mock to support it, and match real Figma behavior. For example, instances copy their main component's layout and sizing.
+- **When you fix a bug, prove the new test catches it**: temporarily revert the fix and watch the test fail.
+
+## Known limitations / open questions
+
+- **Library support in the plugin hasn't been tried in real Figma.** Untested assumptions: that keys stay stable when pull rebuilds a component in place, that imported remote sets expose their variant children, that library variable names match token names after publishing, and how import errors look. Removing a local copy unbinds any layer outside the synced pages that still uses it.
+- Not in the format yet: slots, interaction states (hover/pressed, possibly modeled as enum props), responsive layouts (one file per breakpoint for now), rich text.
+- Only the default variable mode syncs. Modes should map to DTCG resolver sets.
+- Vector geometry edited in Figma isn't exported for vectors that came from an `.svg` file; `src` is kept. Vectors drawn in Figma export as new SVG assets.
+- Number props exist only in the file (Figma has no number component property). They survive through snapshots.
+- **Variants that change the tree in Figma**: push saves a layer deleted in a variant as `visible: false`, and adds a layer that only some variants have to the base tree hidden, with patches that show it (`mergeNew`, `diff` in `exporter.ts`). Moves and reorders go to `FileChanges.dropped` (`checkStructure`). Not tried in real Figma.
+- Gradient angles are approximate.
+- **Likely next step**: an adapter between this format and the owner's own canvas editor. SPEC.md defines what each property means, and the renderer is the reference implementation. SPEC.md §14 lists where the renderer and the plugin still disagree (borders and layout, radial gradient extent).

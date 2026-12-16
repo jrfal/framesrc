@@ -1,0 +1,18 @@
+{
+  "name": "framesrc",
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "description": "framesrc: a file format for UI designs that live in your repo. Spec, schemas, validator and renderer.",
+  "directories": {
+    "example": "example"
+  },
+  "scripts": {
+    "validate": "node tools/validate.mjs example && node tools/validate.mjs example-app",
+    "test": "node test/libraries.test.mjs && node test/text-runs.test.mjs",
+    "render": "node tools/render.mjs example example/render.html && node tools/render.mjs example-app example-app/render.html",
+    "serve": "node tools/serve.mjs example"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0"
+  }
+}

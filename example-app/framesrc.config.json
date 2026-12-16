@@ -1,0 +1,1 @@
+{ "$schema": "../schema/config.schema.json", "libraries": { "ds": "../example" } }
