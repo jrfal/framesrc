@@ -3,6 +3,12 @@
   "license": "Apache-2.0",
   "version": "0.1.0",
   "description": "framesrc: a file format for UI designs that live in your repo. Spec, schemas, validator and renderer.",
+  "homepage": "https://framesrc.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jrfal/framesrc.git"
+  },
+  "bugs": "https://github.com/jrfal/framesrc/issues",
   "directories": {
     "example": "example"
   },
@@ -10,9 +16,14 @@
     "validate": "node tools/validate.mjs example && node tools/validate.mjs example-app",
     "test": "node test/libraries.test.mjs && node test/text-runs.test.mjs",
     "render": "node tools/render.mjs example example/render.html && node tools/render.mjs example-app example-app/render.html",
-    "serve": "node tools/serve.mjs example"
+    "serve": "node tools/serve.mjs example",
+    "site": "node tools/build-site.mjs"
   },
   "dependencies": {
     "ajv": "^8.20.0"
+  },
+  "devDependencies": {
+    "marked": "^18.4.2",
+    "marked-gfm-heading-id": "^4.1.5"
   }
 }

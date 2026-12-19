@@ -26,6 +26,8 @@ tools/validate.mjs          schema + cross-file checks (refs, token types, varia
 tools/render.mjs            reference renderer -> static HTML/CSS. SPEC.md defines meaning; render must match it
 tools/serve.mjs             local HTTP server the Figma plugin talks to (GET /project, POST /files)
 tools/format-json.mjs       canonical JSON formatting; every writer must use it
+tools/build-site.mjs        builds framesrc.dev into site/ (README, SPEC, schemas at their $id URLs, rendered examples)
+.github/workflows/pages.yml validates, tests, builds the site and deploys it to GitHub Pages on push to main
 example/                    tokens/, components/, screens/, assets/; must always validate
 example-app/                project that uses example/ as library "ds"; must always validate
 test/libraries.test.mjs     validator + renderer tests for libraries (npm test at the root)
@@ -74,6 +76,7 @@ npm install && npm run validate          # root: validate example/ and example-a
 npm test                                 # root: library tests (validator + renderer)
 node tools/render.mjs example out.html   # render a project
 node tools/serve.mjs example             # server for the plugin (run from the repo root)
+npm run site                             # build framesrc.dev into site/
 cd plugin && npm install
 npm run build                            # tsc typecheck + esbuild -> dist/
 npm test                                 # round-trip + message-flow tests against the mock Figma API
