@@ -17,7 +17,7 @@ const write = (dir, path, data) => {
   writeFileSync(p, typeof data === "string" ? data : JSON.stringify(data, null, 2));
 };
 const validate = (dir) => {
-  const r = spawnSync("node", [join(repo, "tools/validate.mjs"), join(tmp, dir)], { encoding: "utf8" });
+  const r = spawnSync("node", [join(repo, "bin/framesrc.mjs"), "validate", join(tmp, dir)], { encoding: "utf8" });
   return { ok: r.status === 0, out: r.stdout + r.stderr };
 };
 const has = (r, text) => r.out.includes(text);
@@ -120,7 +120,7 @@ check(r.ok && !has(r, "also defined"), "a library reached twice is loaded once",
 cpSync(join(repo, "example-app"), join(tmp, "example-app"), { recursive: true });
 cpSync(join(repo, "example"), join(tmp, "example"), { recursive: true });
 const out = join(tmp, "example-app/render.html");
-const rr = spawnSync("node", [join(repo, "tools/render.mjs"), join(tmp, "example-app"), out], { encoding: "utf8" });
+const rr = spawnSync("node", [join(repo, "bin/framesrc.mjs"), "render", join(tmp, "example-app"), "-o", out], { encoding: "utf8" });
 const html = rr.status === 0 ? readFileSync(out, "utf8") : "";
 check(rr.status === 0, "example-app renders", rr.stderr);
 check(html.includes(`src="../example/assets/images/avatar-placeholder.png"`), "a library prop default resolves against the library", html.match(/src="[^"]*"/g)?.join("\n"));

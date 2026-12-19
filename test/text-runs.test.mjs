@@ -20,7 +20,7 @@ write("tokens/t.tokens.json", {
 const text = (t, extra = {}) => ({ id: "t", type: "text", style: "{body}", color: "{ink}", text: t, ...extra });
 const screen = (node) => write("screens/s.json", { kind: "screen", name: "s", root: { id: "root", type: "box", children: [node] } });
 const component = (node, extra = {}) => write("components/c.json", { kind: "component", name: "c", root: { id: "root", type: "box", children: [node] }, ...extra });
-const validate = () => { const r = spawnSync("node", [join(repo, "tools/validate.mjs"), tmp], { encoding: "utf8" }); return { ok: r.status === 0, out: r.stdout + r.stderr }; };
+const validate = () => { const r = spawnSync("node", [join(repo, "bin/framesrc.mjs"), "validate", tmp], { encoding: "utf8" }); return { ok: r.status === 0, out: r.stdout + r.stderr }; };
 
 screen(text(["Plain ", { text: "styled", style: "{body}", color: "#ff0000" }, " and ", { text: "colored", color: "{ink}" }, "\nnext line"]));
 let r = validate();

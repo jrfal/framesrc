@@ -21,18 +21,24 @@ Goals, in priority order:
 ```
 schema/design.schema.json   JSON Schema (2020-12) for component and screen files
 schema/config.schema.json   JSON Schema for framesrc.config.json (libraries)
-tools/project.mjs           loads a project + its libraries; resolves "alias:name". Shared by validate and render
-tools/validate.mjs          schema + cross-file checks (refs, token types, variants, instances, assets, cycles)
-tools/render.mjs            reference renderer -> static HTML/CSS. SPEC.md defines meaning; render must match it
-tools/serve.mjs             local HTTP server the Figma plugin talks to (GET /project, POST /files)
-tools/format-json.mjs       canonical JSON formatting; every writer must use it
+lib/                        the npm package "framesrc": functions only, no side effects on import
+lib/index.mjs               package entry: re-exports the modules below, plus the schemas
+lib/project.mjs             loads a project + its libraries; resolves "alias:name". Shared by validate and render
+lib/validate.mjs            validate() -> { ok, errors, warnings, counts }: schema + cross-file checks; formatReport()
+lib/render.mjs              render() -> HTML string. Reference renderer; SPEC.md defines meaning, render must match it
+lib/serve.mjs               serve(): local HTTP server the Figma plugin talks to (GET /project, POST /files)
+lib/format-json.mjs         formatJson(), formatFiles(): canonical JSON formatting; every writer must use it
+bin/framesrc.mjs            the framesrc command (validate, render, format, serve); argument handling only
+types/                      hand-written .d.ts for design files (design.d.ts) and the API (index.d.ts); keep in sync with schema/ and lib/
+test/package.test.mjs       library API, command and server tests
+test/types.test.mjs         type-checks the examples against types/, and checks invalid files fail
 tools/build-site.mjs        builds framesrc.dev into site/ (README, SPEC, schemas at their $id URLs, rendered examples)
 .github/workflows/pages.yml validates, tests, builds the site and deploys it to GitHub Pages on push to main
 example/                    tokens/, components/, screens/, assets/; must always validate
 example-app/                project that uses example/ as library "ds"; must always validate
 test/libraries.test.mjs     validator + renderer tests for libraries (npm test at the root)
 plugin/                     Figma plugin (TypeScript, esbuild), see plugin/README.md
-SPEC.md                     the format spec (normative, for tool builders). Keep it in sync with schema/ and tools/
+SPEC.md                     the format spec (normative, for tool builders). Keep it in sync with schema/, lib/ and types/
 README.md                   short introduction and quick start
 ```
 
@@ -63,7 +69,7 @@ README.md                   short introduction and quick start
 - **Snapshots are the key mechanism.** On pull, every node stores `{original, derived}` in shared plugin data (namespace `framesrc`, key `snap`). On push, any property whose derived value still matches `snap.derived` is written as `snap.original`. That keeps lossy mappings lossless while they're untouched, and limits diffs to real edits. If you change what `deriveNode` returns, snapshots made by older pulls stop matching, so re-pull after deploying.
 - **Other plugin data**: `id` (file node id), `design`, `kind`, `file`, `snapProps`, `image`, `vector`, `absolute`; `token`/`type`/`file` on variables and styles; `managedTokens` on the document.
 - **Direct instance overrides** (editing a layer inside an instance instead of setting a prop) can't be stored in the format. Push reads `instance.overrides`, ignores changes that the instance's own props drive, and reports the rest as warnings plus `FileChanges.dropped`; no file changes. A prop binding inside a *nested* instance doesn't count, because the outer file can't set it per instance.
-- **Libraries** (`src/libraries.ts`): the server's bundle carries library files in `deps`, keyed like `tools/project.mjs` (`ds:`). The importer resolves every name against the project of the design that wrote it, and registers components under global names (`ds:forms/button`). For each library component the project needs, pull links it by the key in `$extensions["com.figma"].key`; without a key, or if the import fails, it builds a local copy on the `Libraries` page (plugin data `library`), and it removes copies that are no longer needed. Push records `comp.key` for components whose publish status isn't `UNPUBLISHED`. Remote components can't carry this plugin's data, so the exporter maps them back to names through those keys (`setLibraryNames`). Library token files get key-prefixed paths (`ds:tokens/base.tokens.json`) and are never exported. Their variables and styles link the same way (`linkLibraryTokens` in `tokens.ts`). A token file records `$extensions["com.figma"] = { collection, styles: { path: key } }` at its root. Pull lists the collection with `teamLibrary.getVariablesInLibraryCollectionAsync`, matches variables by name, and imports them with `importVariableByKeyAsync`; styles come from `importStyleByKeyAsync`. Anything it can't link is copied locally, and copies that are no longer needed are removed. Remote variables are read-only, so pull never sets their values.
+- **Libraries** (`src/libraries.ts`): the server's bundle carries library files in `deps`, keyed like `lib/project.mjs` (`ds:`). The importer resolves every name against the project of the design that wrote it, and registers components under global names (`ds:forms/button`). For each library component the project needs, pull links it by the key in `$extensions["com.figma"].key`; without a key, or if the import fails, it builds a local copy on the `Libraries` page (plugin data `library`), and it removes copies that are no longer needed. Push records `comp.key` for components whose publish status isn't `UNPUBLISHED`. Remote components can't carry this plugin's data, so the exporter maps them back to names through those keys (`setLibraryNames`). Library token files get key-prefixed paths (`ds:tokens/base.tokens.json`) and are never exported. Their variables and styles link the same way (`linkLibraryTokens` in `tokens.ts`). A token file records `$extensions["com.figma"] = { collection, styles: { path: key } }` at its root. Pull lists the collection with `teamLibrary.getVariablesInLibraryCollectionAsync`, matches variables by name, and imports them with `importVariableByKeyAsync`; styles come from `importStyleByKeyAsync`. Anything it can't link is copied locally, and copies that are no longer needed are removed. Remote variables are read-only, so pull never sets their values.
 - **Pull checks first.** It refuses to overwrite unpushed Figma edits unless forced. That includes dropped overrides, which push can't save but pull would wipe.
 - **Push never deletes** repo files.
 - **Push keeps ids unique.** A copied layer can carry the original's plugin data, and so its id. The first layer in the tree keeps the id, and later ones get new ids, with a warning. New ids avoid every id the design already uses (`ctx.reserved`, all variants of a set), not just the ones exported so far. Whether Figma copies plugin data when a layer is duplicated hasn't been checked.
@@ -73,9 +79,11 @@ README.md                   short introduction and quick start
 
 ```
 npm install && npm run validate          # root: validate example/ and example-app/
-npm test                                 # root: library tests (validator + renderer)
-node tools/render.mjs example out.html   # render a project
-node tools/serve.mjs example             # server for the plugin (run from the repo root)
+npm test                                 # root: validator, renderer, package (API, command, server) and types tests
+node bin/framesrc.mjs render example -o out.html   # render a project
+node bin/framesrc.mjs serve example                # server for the plugin (run from the repo root)
+node bin/framesrc.mjs format example --check       # check canonical formatting
+npm pack --dry-run                                 # list what the npm package will contain
 npm run site                             # build framesrc.dev into site/
 cd plugin && npm install
 npm run build                            # tsc typecheck + esbuild -> dist/

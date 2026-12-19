@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync, existsSync, writeFileSync, mkdirSy
 import { join, relative, sep, dirname } from "node:path";
 import { execSync } from "node:child_process";
 import { installFigma } from "./mock-figma.mjs";
-import { formatJson } from "../../tools/format-json.mjs";
+import { formatJson } from "../../lib/format-json.mjs";
 
 const project = process.argv[2];
 const { importProject, exportProject, Log } = await import("./dist/entry.mjs");
@@ -103,7 +103,7 @@ console.log(execSync("cd /tmp/edit && git --no-pager diff -U1").toString());
 
 // 5. edited files still validate, and pulling them back is stable
 let valid = true;
-try { execSync("node ../tools/validate.mjs /tmp/edit", { stdio: "pipe" }); } catch (e) { valid = false; console.log(e.stdout.toString()); }
+try { execSync("node ../bin/framesrc.mjs validate /tmp/edit", { stdio: "pipe" }); } catch (e) { valid = false; console.log(e.stdout.toString()); }
 check(valid, "edited project passes the validator");
 figma = installFigma();
 const b2 = bundle("/tmp/edit");
@@ -200,7 +200,7 @@ await importProject(b, new Log());
   rmSync("/tmp/variants", { recursive: true, force: true }); cpSync(project, "/tmp/variants", { recursive: true });
   writeChanges("/tmp/variants", c);
   let valid = true;
-  try { execSync("node ../tools/validate.mjs /tmp/variants", { stdio: "pipe" }); } catch (e) { valid = false; console.log(e.stdout.toString()); }
+  try { execSync("node ../bin/framesrc.mjs validate /tmp/variants", { stdio: "pipe" }); } catch (e) { valid = false; console.log(e.stdout.toString()); }
   check(valid, "the result passes the validator");
   figma = installFigma();
   const b3 = bundle("/tmp/variants");

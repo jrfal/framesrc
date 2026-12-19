@@ -34,7 +34,7 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as described i
 - A **tool** is any program that reads or writes framesrc files. An **editor** is a tool that reads files, lets a person change them, and writes them back.
 - All lengths are in CSS pixels.
 
-The [reference implementation](#reference-implementation) is the validator, renderer and canonical formatter in [`tools/`](tools/). Where this document and the reference renderer disagree, this document wins, and the disagreement is a bug to report.
+The [reference implementation](#reference-implementation) is the validator, renderer and canonical formatter in [`lib/`](lib/), published on npm as `framesrc`. Where this document and the reference renderer disagree, this document wins, and the disagreement is a bug to report.
 
 ## 2. Projects
 
@@ -487,7 +487,7 @@ So that every tool produces the same bytes for the same content, and diffs stay 
 - An object or array is written on one line if it fits within 100 columns, counting its indentation and key, unless it contains a node tree. An object with `children` or `root`, or an array containing such an object, always spans several lines.
 - Keys keep their order, except: `$schema`, `$type`, `$value` and `$description` come first, in that order, and `$extensions` comes last.
 
-The reference formatter is [`tools/format-json.mjs`](tools/format-json.mjs).
+The reference formatter is [`lib/format-json.mjs`](lib/format-json.mjs); `framesrc format` runs it.
 
 ## 14. Not in 0.1
 
@@ -508,8 +508,10 @@ These are known gaps. Proposals are welcome.
 The repository that holds this document also holds:
 
 - [`schema/`](schema/): JSON Schemas for design files and `framesrc.config.json`;
-- [`tools/validate.mjs`](tools/validate.mjs): a validator for [§12.1](#121-validators);
-- [`tools/render.mjs`](tools/render.mjs): a renderer to static HTML and CSS;
-- [`tools/format-json.mjs`](tools/format-json.mjs): the canonical formatter;
+- [`lib/validate.mjs`](lib/validate.mjs): a validator for [§12.1](#121-validators);
+- [`lib/render.mjs`](lib/render.mjs): a renderer to static HTML and CSS;
+- [`lib/format-json.mjs`](lib/format-json.mjs): the canonical formatter;
+- [`bin/framesrc.mjs`](bin/framesrc.mjs): the `framesrc` command, which runs them;
+- [`types/`](types/): TypeScript types for design files and the library API;
 - [`plugin/`](plugin/): a Figma plugin that edits framesrc projects in Figma;
 - [`example/`](example/) and [`example-app/`](example-app/): example projects, the second using the first as a library.

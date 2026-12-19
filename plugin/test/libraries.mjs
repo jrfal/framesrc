@@ -6,13 +6,13 @@ import { join, relative, sep, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { installFigma, publish } from "./mock-figma.mjs";
-import { formatJson } from "../../tools/format-json.mjs";
-import { loadProjects } from "../../tools/project.mjs";
+import { formatJson } from "../../lib/format-json.mjs";
+import { loadProjects } from "../../lib/project.mjs";
 
 const repo = join(dirname(new URL(import.meta.url).pathname), "../..");
 const { importProject, exportProject, Log } = await import("./dist/entry.mjs");
 
-// same shape as GET /project in tools/serve.mjs
+// same shape as GET /project in lib/serve.mjs
 const walk = (dir, test) => !existsSync(dir) ? [] : readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? walk(p, test) : test(p) ? [p] : []; });
 function files(dir) {
   const r = (p) => relative(dir, p).split(sep).join("/");
@@ -32,7 +32,7 @@ function writeChanges(dir, c) {
   for (const [p, d] of Object.entries(c.json)) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), formatJson(d)); }
   for (const [p, b] of Object.entries(c.base64)) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), Buffer.from(b, "base64")); }
 }
-const validate = (dir) => { try { execFileSync("node", [join(repo, "tools/validate.mjs"), dir], { stdio: "pipe" }); return ""; } catch (e) { return e.stdout.toString(); } };
+const validate = (dir) => { try { execFileSync("node", [join(repo, "bin/framesrc.mjs"), "validate", dir], { stdio: "pipe" }); return ""; } catch (e) { return e.stdout.toString(); } };
 
 let failures = 0;
 const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if (!ok) failures++; };

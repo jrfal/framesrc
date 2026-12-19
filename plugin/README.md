@@ -13,7 +13,7 @@ The files remain the source of truth. Figma is an editor for them.
 cd plugin
 npm install
 npm run build                            # -> dist/code.js, dist/ui.html
-node ../tools/serve.mjs ../example       # in another terminal; point it at your project
+node ../bin/framesrc.mjs serve ../example  # in another terminal; point it at your project
 ```
 
 In the Figma desktop app, go to **Plugins → Development → Import plugin from manifest…** and pick `plugin/manifest.json`. Run **framesrc**. The server URL defaults to `http://localhost:4400`.

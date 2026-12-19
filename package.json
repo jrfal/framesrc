@@ -1,29 +1,63 @@
 {
   "name": "framesrc",
-  "license": "Apache-2.0",
   "version": "0.1.0",
-  "description": "framesrc: a file format for UI designs that live in your repo. Spec, schemas, validator and renderer.",
+  "description": "framesrc: a file format for UI designs that live in your repo. Validator, renderer, formatter and schemas.",
+  "keywords": [
+    "design",
+    "design-tokens",
+    "dtcg",
+    "figma",
+    "json-schema",
+    "ui",
+    "components",
+    "design-system"
+  ],
   "homepage": "https://framesrc.dev",
+  "bugs": "https://github.com/jrfal/framesrc/issues",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jrfal/framesrc.git"
   },
-  "bugs": "https://github.com/jrfal/framesrc/issues",
-  "directories": {
-    "example": "example"
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "framesrc": "bin/framesrc.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./lib/index.mjs"
+    },
+    "./schema/*": "./schema/*",
+    "./package.json": "./package.json"
+  },
+  "types": "./types/index.d.ts",
+  "files": [
+    "bin/",
+    "lib/",
+    "schema/",
+    "types/",
+    "SPEC.md",
+    "LICENSE-SPEC"
+  ],
+  "engines": {
+    "node": ">=20"
   },
   "scripts": {
-    "validate": "node tools/validate.mjs example && node tools/validate.mjs example-app",
-    "test": "node test/libraries.test.mjs && node test/text-runs.test.mjs",
-    "render": "node tools/render.mjs example example/render.html && node tools/render.mjs example-app example-app/render.html",
-    "serve": "node tools/serve.mjs example",
-    "site": "node tools/build-site.mjs"
+    "validate": "node bin/framesrc.mjs validate example && node bin/framesrc.mjs validate example-app",
+    "test": "node test/libraries.test.mjs && node test/text-runs.test.mjs && node test/package.test.mjs && node test/types.test.mjs",
+    "render": "node bin/framesrc.mjs render example && node bin/framesrc.mjs render example-app",
+    "serve": "node bin/framesrc.mjs serve example",
+    "site": "node tools/build-site.mjs",
+    "prepublishOnly": "npm run validate && npm test && node bin/framesrc.mjs format example example-app --check"
   },
   "dependencies": {
     "ajv": "^8.20.0"
   },
   "devDependencies": {
+    "@types/node": "^20.19.43",
     "marked": "^18.4.2",
-    "marked-gfm-heading-id": "^4.1.5"
+    "marked-gfm-heading-id": "^4.1.5",
+    "typescript": "^7.1.2"
   }
 }

@@ -5,7 +5,7 @@
 //   /                         README.md as HTML
 //   /spec/                    SPEC.md as HTML
 //   /schema/<version>/*.json  each schema, at the URL in its $id
-//   /examples/<project>/      each example project, rendered by tools/render.mjs, with its source files
+//   /examples/<project>/      each example project, rendered by lib/render.mjs, with its source files
 //
 // Links between repo files are rewritten to their place on the site; links to anything else in the
 // repo go to GitHub, using "repository" in package.json.
@@ -13,9 +13,9 @@
 
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync } from "node:fs";
 import { join, resolve, dirname, posix } from "node:path";
-import { spawnSync } from "node:child_process";
 import { Marked } from "marked";
 import { gfmHeadingId } from "marked-gfm-heading-id";
+import { render } from "../lib/render.mjs";
 
 const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), "..");
 const out = resolve(process.argv[2] ?? join(repoRoot, "site"));
@@ -54,8 +54,7 @@ for (const name of EXAMPLES) {
 }
 for (const name of EXAMPLES) {
   const dir = join(out, "examples", name);
-  const r = spawnSync(process.execPath, [join(repoRoot, "tools/render.mjs"), dir, join(dir, "index.html")], { encoding: "utf8" });
-  if (r.status !== 0) throw new Error(`rendering ${name} failed:\n${r.stderr}`);
+  write(join(dir, "index.html"), render(dir));
 }
 
 // ---------- links ----------

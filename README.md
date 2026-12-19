@@ -60,19 +60,30 @@ See [`example/`](example/) for a small design system with a screen, and [`exampl
 
 ## Tools
 
+The `framesrc` package on npm has a command for working with projects:
+
 ```
-npm install
-node tools/validate.mjs <project-dir> [--strict]   # check a project
-node tools/render.mjs <project-dir> [out.html]     # render it to HTML/CSS
-node tools/serve.mjs <project-dir>                 # serve it to the Figma plugin
+npx framesrc validate [dir] [--strict]    # check a project
+npx framesrc render [dir] [-o out.html]   # render it to HTML/CSS
+npx framesrc format [paths...] [--check]  # rewrite JSON files in canonical form
+npx framesrc serve [dir]                  # serve it to the Figma plugin
 ```
 
-- **The validator** checks the schema and the rules in [SPEC.md §12.1](SPEC.md#121-validators). It exits with code 1 on errors, so it can run in CI or a pre-commit hook. `--strict` makes literal colors an error rather than a warning.
-- **The renderer** turns a project's screens into static HTML, plus a sheet showing each component's variants. It's the reference for how designs should look.
-- **[`tools/format-json.mjs`](tools/format-json.mjs)** is the canonical formatter ([SPEC.md §13](SPEC.md#13-canonical-formatting)). Tools that write files should use it, so diffs stay small.
-- **The Figma plugin** in [`plugin/`](plugin/) pulls a project into Figma and pushes edits back. See [plugin/README.md](plugin/README.md).
+- **`validate`** checks the schema and the rules in [SPEC.md §12.1](SPEC.md#121-validators). It exits with code 1 on errors, so it can run in CI or a pre-commit hook. `--strict` makes literal colors an error rather than a warning.
+- **`render`** turns a project's screens into static HTML, plus a sheet showing each component's variants. It's the reference for how designs should look.
+- **`format`** writes files the canonical way ([SPEC.md §13](SPEC.md#13-canonical-formatting)), so diffs stay small. `--check` only reports, for CI.
+- **`serve`** is the local server for the Figma plugin in [`plugin/`](plugin/), which pulls a project into Figma and pushes edits back. See [plugin/README.md](plugin/README.md).
 
-The JSON Schemas are in [`schema/`](schema/). Point a file's `$schema` at `schema/design.schema.json` to get validation in your editor.
+The same tools are functions you can import, with TypeScript types for the API and for design files:
+
+```js
+import { validate, render, formatJson } from "framesrc";
+
+const { ok, errors } = validate("design");
+for (const e of errors) console.log(`${e.file}: ${e.message}`);
+```
+
+The JSON Schemas are published at `https://framesrc.dev/schema/0.1/` and included in the package (`framesrc/schema/design.schema.json`). Point a file's `$schema` at `https://framesrc.dev/schema/0.1/design.schema.json` to get validation in your editor.
 
 ## Status
 

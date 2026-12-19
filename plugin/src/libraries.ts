@@ -1,5 +1,5 @@
 // Libraries: other design projects whose components and tokens this project uses (framesrc.config.json).
-// Names follow tools/project.mjs: each project has a key ("" for the project itself, "ds:" for a library,
+// Names follow lib/project.mjs: each project has a key ("" for the project itself, "ds:" for a library,
 // "ds>icons:" for a library's library), and a name written in a project's file resolves against that
 // project: "forms/button" -> key + name, "ds:forms/button" -> the "ds" library's key + name.
 

@@ -108,7 +108,7 @@ export interface ProjectFiles {
 // What the local server sends: the project's own files, plus its libraries' (read-only).
 export interface ProjectBundle extends ProjectFiles {
   root: string;
-  /** library projects by key: "ds:" for a library, "ds>icons:" for a library's library (as in tools/project.mjs) */
+  /** library projects by key: "ds:" for a library, "ds>icons:" for a library's library (as in lib/project.mjs) */
   deps?: Record<string, ProjectFiles>;
 }
 
