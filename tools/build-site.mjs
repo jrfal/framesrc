@@ -9,6 +9,7 @@
 //
 // Links between repo files are rewritten to their place on the site; links to anything else in the
 // repo go to GitHub, using "repository" in package.json.
+// Links within the site are relative, so it also works under a path such as user.github.io/framesrc/.
 
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync } from "node:fs";
 import { join, resolve, dirname, posix } from "node:path";
@@ -58,6 +59,10 @@ for (const name of EXAMPLES) {
 }
 
 // ---------- links ----------
+// Paths below are written from the site root ("/spec/"); at() makes them relative to a page,
+// given that page's way back to the root ("./" or "../").
+const at = (base, path) => (path.startsWith("/") ? base + path.slice(1) || "./" : path);
+
 function siteLink(href) {
   if (/^[a-z]+:/i.test(href) || href.startsWith("#") || href.startsWith("/")) return href;
   const [path, hash = ""] = href.split("#");
@@ -73,9 +78,9 @@ function siteLink(href) {
   return `${repoUrl}/${p.endsWith("/") ? "tree" : "blob"}/main/${p.replace(/\/$/, "")}${frag}`;
 }
 
-function markdown(file) {
+function markdown(file, base) {
   const marked = new Marked(gfmHeadingId(), {
-    walkTokens(t) { if (t.type === "link") t.href = siteLink(t.href); },
+    walkTokens(t) { if (t.type === "link") t.href = at(base, siteLink(t.href)); },
   });
   const src = readFileSync(join(repoRoot, file), "utf8");
   const title = src.match(/^# (.+)$/m)?.[1] ?? "framesrc";
@@ -106,16 +111,16 @@ th, td { border: 1px solid var(--line); padding: 0.4em 0.7em; text-align: left; 
 blockquote { margin: 1em 0; padding: 0 1em; color: var(--muted); border-left: 3px solid var(--line); }
 `;
 
-function page({ title, body, current }) {
+function page({ title, body, current, base }) {
   const nav = [["/", "framesrc"], ["/spec/", "Spec"], ["/examples/", "Examples"], ...(repoUrl ? [[repoUrl, "GitHub"]] : [])]
-    .map(([href, label]) => `<a href="${esc(href)}"${href === current ? ' aria-current="page"' : ""}>${label}</a>`).join("");
+    .map(([href, label]) => `<a href="${esc(at(base, href))}"${href === current ? ' aria-current="page"' : ""}>${label}</a>`).join("");
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="${base}style.css">
 </head>
 <body>
 <header><nav>${nav}</nav></header>
@@ -129,26 +134,28 @@ ${body}
 
 write(join(out, "style.css"), CSS.trimStart());
 
-const readme = markdown("README.md");
-write(join(out, "index.html"), page({ title: "framesrc: UI designs that live in your repo", body: readme.html, current: "/" }));
+const readme = markdown("README.md", "./");
+write(join(out, "index.html"), page({ title: "framesrc: UI designs that live in your repo", body: readme.html, current: "/", base: "./" }));
 
-const spec = markdown("SPEC.md");
-write(join(out, "spec/index.html"), page({ title: spec.title, body: spec.html, current: "/spec/" }));
+const spec = markdown("SPEC.md", "../");
+write(join(out, "spec/index.html"), page({ title: spec.title, body: spec.html, current: "/spec/", base: "../" }));
 
-const schemaList = Object.entries(schemaUrls).map(([, url]) => `<li><a href="${url}">${url}</a></li>`).join("\n");
+const schemaList = Object.values(schemaUrls).map((url) => `<li><a href="${at("../", url)}">${SITE}${url}</a></li>`).join("\n");
 write(join(out, "schema/index.html"), page({
   title: "framesrc schemas",
+  base: "../",
   body: `<h1>Schemas</h1>\n<p>JSON Schemas (2020-12) for framesrc files. Point a file's <code>$schema</code> at one of these URLs to get validation in your editor.</p>\n<ul>\n${schemaList}\n</ul>`,
 }));
 
 write(join(out, "examples/index.html"), page({
   title: "framesrc examples",
   current: "/examples/",
+  base: "../",
   body: `<h1>Examples</h1>
 <p>Example projects, rendered by the reference renderer.${repoUrl ? ` Their source files are in the <a href="${esc(repoUrl)}">repository</a>.` : ""}</p>
 <ul>
-<li><a href="/examples/example/">example</a>: tokens, components and screens</li>
-<li><a href="/examples/example-app/">example-app</a>: a project that uses <code>example</code> as the library <code>ds</code></li>
+<li><a href="example/">example</a>: tokens, components and screens</li>
+<li><a href="example-app/">example-app</a>: a project that uses <code>example</code> as the library <code>ds</code></li>
 </ul>`,
 }));
 
