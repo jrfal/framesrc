@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: user-card-email
+expected_outcome: |
+  design/components/display/user-card.json gains an email string prop and a boolean (or equivalent) that controls its visibility, using existing tokens and keeping existing node ids; the team screen's three user-card instances set emails and show them; the project validates.
+context:
+  scaffold_script: place-files.sh

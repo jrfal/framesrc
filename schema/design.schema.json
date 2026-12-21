@@ -286,7 +286,7 @@
     "textStyleProps": {
       "properties": {
         "text": {
-          "description": "Literal text, {props.name}, or an array of runs: parts of the text with their own style or color. Runs can't contain references.",
+          "description": "Literal text, {props.name}, or an array of runs: parts of the text with their own style or color. A run's text can't be a reference; its style and color can be token references.",
           "oneOf": [{ "type": "string" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/textRun" } }]
         },
         "style": { "$ref": "#/$defs/typography" },

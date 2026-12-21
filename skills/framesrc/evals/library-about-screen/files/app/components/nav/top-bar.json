@@ -1,0 +1,49 @@
+{
+  "$schema": "https://framesrc.dev/schema/0.1/design.schema.json",
+  "formatVersion": "0.1",
+  "kind": "component",
+  "name": "nav/top-bar",
+  "description": "App header: logo, title and one action. The action is any component from the ds library's allowed list.",
+  "props": {
+    "title": { "type": "string", "default": "Acme" },
+    "action": { "type": "component", "default": "ds:forms/button", "allowed": ["ds:forms/button"] }
+  },
+  "root": {
+    "id": "root",
+    "type": "box",
+    "width": "fill",
+    "height": 64,
+    "fill": "{color.brand.nav}",
+    "border": { "width": [0, 0, 1, 0], "color": "{color.border.default}" },
+    "layout": {
+      "direction": "row",
+      "align": "center",
+      "gap": "{space.3}",
+      "padding": [0, "{space.6}"]
+    },
+    "children": [
+      {
+        "id": "logo",
+        "type": "vector",
+        "src": "assets/icons/logo.svg",
+        "width": 24,
+        "height": 24,
+        "fill": "{color.brand.mark}"
+      },
+      {
+        "id": "title",
+        "type": "text",
+        "text": "{props.title}",
+        "style": "{type.heading}",
+        "color": "{color.text.primary}",
+        "width": "fill"
+      },
+      {
+        "id": "action",
+        "type": "instance",
+        "component": "{props.action}",
+        "props": { "label": "Sign out", "variant": "secondary" }
+      }
+    ]
+  }
+}

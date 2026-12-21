@@ -32,6 +32,10 @@ bin/framesrc.mjs            the framesrc command (validate, render, format, serv
 types/                      hand-written .d.ts for design files (design.d.ts) and the API (index.d.ts); keep in sync with schema/ and lib/
 test/package.test.mjs       library API, command and server tests
 test/types.test.mjs         type-checks the examples against types/, and checks invalid files fail
+test/docs.test.mjs          the guides' example design files validate, and their links resolve
+docs/agent-guide.md         workflow + compact format reference for agents; shipped in the package and at framesrc.dev/docs/. Keep in sync with SPEC.md
+docs/implementing.md        building UI code from designs (tokens -> CSS variables, layout -> CSS)
+skills/framesrc/            a Claude skill that points agents at docs/agent-guide.md; evals/ holds its test cases
 tools/build-site.mjs        builds framesrc.dev into site/ (README, SPEC, schemas at their $id URLs, rendered examples)
 .github/workflows/pages.yml validates, tests, builds the site and deploys it to GitHub Pages on push to main
 example/                    tokens/, components/, screens/, assets/; must always validate
@@ -52,7 +56,7 @@ README.md                   short introduction and quick start
 - **Instances set only declared props.** There are no arbitrary overrides; every customization point is part of the component's API.
 - **Variants are patches**, keyed by node id, on top of the base tree. Keys look like `prop=value` or `a=x,b=y`. Every matching patch applies in file order, and each property is replaced whole, never merged. Patches change styles only, never structure.
 - **A value is a whole reference or a literal.** There's no string interpolation.
-- **Rich text is an array of runs**: `"text": ["a ", { "text": "b", "style": …, "color": … }]`. A run's `style`/`color` replace the node's whole. Runs are literal: no references (SPEC.md §4.3.1). In Figma they map to styled ranges (`setRange*`, `getStyledTextSegments`); the mock models per-character styles.
+- **Rich text is an array of runs**: `"text": ["a ", { "text": "b", "style": …, "color": … }]`. A run's `style`/`color` replace the node's whole. A run's text is literal, never a reference; its `style` and `color` may be token references (SPEC.md §4.3.1). In Figma they map to styled ranges (`setRange*`, `getStyledTextSegments`); the mock models per-character styles.
 - **An instance without its own width/height uses its component root's.** The renderer and the plugin both follow this rule.
 - **Libraries**: `framesrc.config.json` maps aliases to other project folders. `ds:forms/button` names a library component. A name without an alias is the project's own. Every name and asset path resolves against the project whose file wrote it, prop values included. Library tokens join one shared DTCG namespace, and a duplicate token is an error.
 - **Grid children that hug do not stretch.** This differs from the CSS default, and the renderer overrides CSS to match Figma.

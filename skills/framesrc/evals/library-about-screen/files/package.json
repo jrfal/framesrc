@@ -1,0 +1,5 @@
+{
+  "name": "acme-directory",
+  "private": true,
+  "devDependencies": { "framesrc": "^0.1.0" }
+}

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://framesrc.dev/schema/0.1/design.schema.json",
+  "formatVersion": "0.1",
+  "kind": "screen",
+  "name": "home",
+  "description": "App home: a local header component and people cards from the ds library.",
+  "root": {
+    "id": "root",
+    "type": "box",
+    "width": 1024,
+    "height": "hug",
+    "fill": "{color.surface.page}",
+    "layout": { "direction": "column" },
+    "children": [
+      {
+        "id": "top-bar",
+        "type": "instance",
+        "component": "nav/top-bar",
+        "props": { "title": "Acme Directory" }
+      },
+      {
+        "id": "content",
+        "type": "box",
+        "width": "fill",
+        "layout": { "direction": "column", "gap": "{space.4}", "padding": "{space.6}" },
+        "children": [
+          {
+            "id": "heading",
+            "type": "text",
+            "text": "People you work with",
+            "style": "{type.body}",
+            "color": "{color.text.secondary}"
+          },
+          {
+            "id": "cards",
+            "type": "box",
+            "width": "fill",
+            "layout": { "direction": "grid", "columns": ["1fr", "1fr"], "gap": "{space.4}" },
+            "children": [
+              {
+                "id": "card-linus",
+                "type": "instance",
+                "component": "ds:display/user-card",
+                "props": {
+                  "name": "Linus Pauling",
+                  "role": "Chemist",
+                  "avatar": "assets/images/linus.png"
+                }
+              },
+              {
+                "id": "card-ada",
+                "type": "instance",
+                "component": "ds:display/user-card",
+                "props": { "name": "Ada Lovelace", "role": "Engineer", "online": false }
+              }
+            ]
+          },
+          {
+            "id": "more",
+            "type": "instance",
+            "component": "ds:forms/button",
+            "props": { "label": "Show everyone", "showIcon": true }
+          }
+        ]
+      }
+    ]
+  }
+}

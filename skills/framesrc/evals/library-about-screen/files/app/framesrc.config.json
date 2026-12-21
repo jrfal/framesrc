@@ -1,0 +1,1 @@
+{ "$schema": "https://framesrc.dev/schema/0.1/config.schema.json", "libraries": { "ds": "../ds" } }

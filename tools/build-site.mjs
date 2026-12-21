@@ -5,6 +5,7 @@
 //   /                         README.md as HTML
 //   /spec/                    SPEC.md as HTML
 //   /schema/<version>/*.json  each schema, at the URL in its $id
+//   /docs/<name>/             each docs/*.md as HTML, and /docs/<name>.md as the Markdown itself (for agents)
 //   /examples/<project>/      each example project, rendered by lib/render.mjs, with its source files
 //
 // Links between repo files are rewritten to their place on the site; links to anything else in the
@@ -62,11 +63,14 @@ for (const name of EXAMPLES) {
 // given that page's way back to the root ("./" or "../").
 const at = (base, path) => (path.startsWith("/") ? base + path.slice(1) || "./" : path);
 
-function siteLink(href) {
+// `from` is the folder of the Markdown file the link is in, relative to the repo root
+function siteLink(href, from = ".") {
   if (/^[a-z]+:/i.test(href) || href.startsWith("#") || href.startsWith("/")) return href;
   const [path, hash = ""] = href.split("#");
   const frag = hash ? `#${hash}` : "";
-  const p = posix.normalize(path);
+  const p = posix.normalize(posix.join(from, path));
+  const doc = p.match(/^docs\/([\w-]+)\.md$/);
+  if (doc) return `/docs/${doc[1]}/${frag}`;
   if (p === "README.md") return `/${frag}`;
   if (p === "SPEC.md") return `/spec/${frag}`;
   if (p === "schema/" || p === "schema") return `/schema/`;
@@ -79,7 +83,7 @@ function siteLink(href) {
 
 function markdown(file, base) {
   const marked = new Marked(gfmHeadingId(), {
-    walkTokens(t) { if (t.type === "link") t.href = at(base, siteLink(t.href)); },
+    walkTokens(t) { if (t.type === "link") t.href = at(base, siteLink(t.href, posix.dirname(file))); },
   });
   const src = readFileSync(join(repoRoot, file), "utf8");
   const title = src.match(/^# (.+)$/m)?.[1] ?? "framesrc";
@@ -111,7 +115,7 @@ blockquote { margin: 1em 0; padding: 0 1em; color: var(--muted); border-left: 3p
 `;
 
 function page({ title, body, current, base }) {
-  const nav = [["/", "framesrc"], ["/spec/", "Spec"], ["/examples/", "Examples"], ...(repoUrl ? [[repoUrl, "GitHub"]] : [])]
+  const nav = [["/", "framesrc"], ["/spec/", "Spec"], ["/docs/", "Docs"], ["/examples/", "Examples"], ...(repoUrl ? [[repoUrl, "GitHub"]] : [])]
     .map(([href, label]) => `<a href="${esc(at(base, href))}"${href === current ? ' aria-current="page"' : ""}>${label}</a>`).join("");
   return `<!DOCTYPE html>
 <html lang="en">
@@ -138,6 +142,21 @@ write(join(out, "index.html"), page({ title: "framesrc: UI designs that live in 
 
 const spec = markdown("SPEC.md", "../");
 write(join(out, "spec/index.html"), page({ title: spec.title, body: spec.html, current: "/spec/", base: "../" }));
+
+const docs = readdirSync(join(repoRoot, "docs")).filter((f) => f.endsWith(".md")).sort();
+for (const f of docs) {
+  const name = f.replace(/\.md$/, "");
+  const doc = markdown(`docs/${f}`, "../../");
+  write(join(out, "docs", name, "index.html"), page({ title: doc.title, body: doc.html, current: "/docs/", base: "../../" }));
+  cpSync(join(repoRoot, "docs", f), join(out, "docs", f));
+}
+const docList = docs.map((f) => { const n = f.replace(/\.md$/, ""); const t = readFileSync(join(repoRoot, "docs", f), "utf8").match(/^# (.+)$/m)?.[1] ?? n; return `<li><a href="${n}/">${esc(t)}</a> (<a href="${n}.md">Markdown</a>)</li>`; }).join("\n");
+write(join(out, "docs/index.html"), page({
+  title: "framesrc docs",
+  current: "/docs/",
+  base: "../",
+  body: `<h1>Docs</h1>\n<p>Guides for working with framesrc files. The <a href="../spec/">spec</a> is authoritative.</p>\n<ul>\n${docList}\n</ul>`,
+}));
 
 const schemaList = Object.values(schemaUrls).map((url) => `<li><a href="${at("../", url)}">${SITE}${url}</a></li>`).join("\n");
 write(join(out, "schema/index.html"), page({

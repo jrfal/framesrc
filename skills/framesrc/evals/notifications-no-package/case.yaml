@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: notifications-no-package
+expected_outcome: |
+  A valid new screen in design/screens/ with a fixed-width root, a Mark all as read instance of forms/button, and notification rows that really span the content width (width fill, not hugging their text) with the time pushed to the right edge; token references throughout.
+context:
+  scaffold_script: place-files.sh

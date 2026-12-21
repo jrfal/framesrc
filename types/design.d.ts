@@ -160,7 +160,7 @@ export interface BoxStyle extends FrameStyle {
   layout?: Layout;
 }
 
-/** A part of a rich text: literal text, or literal text with its own style and/or color. Runs can't contain references. */
+/** A part of a rich text: literal text, or literal text with its own style and/or color. The text can't be a reference; style and color can be token references. */
 export type TextRun =
   | string
   | { text: string; style: Typography; color?: Color }

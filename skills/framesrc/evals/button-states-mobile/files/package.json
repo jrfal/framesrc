@@ -1,0 +1,5 @@
+{
+  "name": "acme-web",
+  "private": true,
+  "devDependencies": { "framesrc": "^0.1.0" }
+}

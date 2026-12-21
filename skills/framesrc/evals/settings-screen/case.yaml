@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: settings-screen
+expected_outcome: |
+  A new valid screen file in design/screens/ built from the project's tokens and existing components (buttons as instances of forms/button), with any new component (such as a text field) added as a valid component file, and the project still validates.
+context:
+  scaffold_script: place-files.sh

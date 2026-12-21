@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: library-about-screen
+expected_outcome: |
+  A new valid screen in app/screens/ that uses nav/top-bar, three ds:display/user-card instances in a row and a ds:forms/button labelled Contact us, with app tokens and library tokens by reference; nothing under ds/ changes.
+context:
+  scaffold_script: place-files.sh

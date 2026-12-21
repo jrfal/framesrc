@@ -1,0 +1,55 @@
+{
+  "$schema": "https://framesrc.dev/schema/0.1/design.schema.json",
+  "formatVersion": "0.1",
+  "kind": "component",
+  "name": "forms/button",
+  "description": "Primary call to action. Use secondary for less important actions next to a primary button.",
+  "props": {
+    "variant": { "type": "enum", "values": ["primary", "secondary"], "default": "primary" },
+    "label": { "type": "string", "default": "Button" },
+    "showIcon": { "type": "boolean", "default": false }
+  },
+  "root": {
+    "id": "root",
+    "type": "box",
+    "layout": {
+      "direction": "row",
+      "gap": "{space.2}",
+      "align": "center",
+      "justify": "center",
+      "padding": ["{space.2}", "{space.4}"]
+    },
+    "width": "hug",
+    "height": 40,
+    "fill": "{color.action.primary}",
+    "radius": "{radius.md}",
+    "children": [
+      {
+        "id": "icon",
+        "type": "vector",
+        "src": "assets/icons/arrow-right.svg",
+        "width": 16,
+        "height": 16,
+        "fill": "{color.text.on-action}",
+        "visible": "{props.showIcon}"
+      },
+      {
+        "id": "label",
+        "type": "text",
+        "text": "{props.label}",
+        "style": "{type.label}",
+        "color": "{color.text.on-action}"
+      }
+    ]
+  },
+  "variants": {
+    "variant=secondary": {
+      "root": {
+        "fill": "{color.action.secondary}",
+        "border": { "width": 1, "color": "{color.border.default}" }
+      },
+      "label": { "color": "{color.text.primary}" },
+      "icon": { "fill": "{color.text.primary}" }
+    }
+  }
+}

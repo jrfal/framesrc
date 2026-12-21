@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: implement-user-card-react
+expected_outcome: |
+  UserCard.tsx and Button.tsx with CSS modules and src/tokens.css; props and defaults match the designs; the online dot and the icon render conditionally; styles use CSS variables named after the tokens; the follow button is the secondary variant, full width; the code type-checks.
+context:
+  scaffold_script: place-files.sh

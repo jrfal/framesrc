@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: button-states-no-package
+expected_outcome: |
+  forms/button gains hover and pressed looks through an enum prop (such as state) and variants, with colors from tokens (adding tokens if needed); a new phone-width screen file (such as screens/team-mobile.json) is added and team.json is left unchanged; every existing $extensions entry and node id is preserved; the run tells the user these were expressed as a state prop and a separate screen.
+context:
+  scaffold_script: place-files.sh

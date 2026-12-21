@@ -1,0 +1,105 @@
+{
+  "$schema": "https://framesrc.dev/schema/0.1/design.schema.json",
+  "formatVersion": "0.1",
+  "kind": "screen",
+  "name": "team",
+  "description": "Team directory, desktop width.",
+  "root": {
+    "id": "root",
+    "type": "box",
+    "width": 1280,
+    "height": "hug",
+    "minHeight": 480,
+    "fill": "{color.surface.page}",
+    "layout": { "direction": "column", "gap": "{space.6}", "padding": ["{space.6}", 48] },
+    "children": [
+      {
+        "id": "header",
+        "type": "box",
+        "layout": { "direction": "row", "align": "center", "justify": "space-between" },
+        "width": "fill",
+        "children": [
+          {
+            "id": "title",
+            "type": "text",
+            "text": "Team",
+            "style": "{type.heading}",
+            "color": "{color.text.primary}"
+          },
+          {
+            "id": "invite",
+            "type": "instance",
+            "component": "forms/button",
+            "props": { "label": "Invite member", "showIcon": true }
+          }
+        ]
+      },
+      {
+        "id": "summary",
+        "type": "text",
+        "style": "{type.body}",
+        "color": "{color.text.secondary}",
+        "text": [
+          "Showing ",
+          { "text": "3 people", "style": "{type.label}", "color": "{color.text.primary}" },
+          " in your team"
+        ]
+      },
+      {
+        "id": "grid",
+        "type": "box",
+        "layout": {
+          "direction": "grid",
+          "columns": ["1fr", "1fr", "1fr"],
+          "gap": "{space.4}",
+          "rowGap": "{space.4}"
+        },
+        "width": "fill",
+        "children": [
+          {
+            "id": "card-ada",
+            "type": "instance",
+            "component": "display/user-card",
+            "props": { "name": "Ada Lovelace", "role": "Engineer" }
+          },
+          {
+            "id": "card-grace",
+            "type": "instance",
+            "component": "display/user-card",
+            "props": { "name": "Grace Hopper", "role": "Engineering lead", "online": false }
+          },
+          {
+            "id": "card-alan",
+            "type": "instance",
+            "component": "display/user-card",
+            "props": { "name": "Alan Turing", "role": "Researcher" }
+          }
+        ]
+      },
+      {
+        "id": "badge",
+        "type": "box",
+        "layout": {
+          "direction": "row",
+          "gap": 10,
+          "align": "center",
+          "justify": "center",
+          "padding": [8, 55]
+        },
+        "fill": "#ff0404",
+        "clip": true,
+        "children": [
+          {
+            "id": "badge-2",
+            "type": "text",
+            "name": "Badge",
+            "text": "Badge",
+            "style": { "fontFamily": "Inter", "fontSize": 14, "fontWeight": 600, "lineHeight": 1.4 },
+            "color": "#000000"
+          }
+        ]
+      }
+    ],
+    "$extensions": { "com.figma": { "frameX": 0, "frameY": 0 } }
+  }
+}

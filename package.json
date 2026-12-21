@@ -37,6 +37,7 @@
     "lib/",
     "schema/",
     "types/",
+    "docs/",
     "SPEC.md",
     "LICENSE-SPEC"
   ],
@@ -45,7 +46,7 @@
   },
   "scripts": {
     "validate": "node bin/framesrc.mjs validate example && node bin/framesrc.mjs validate example-app",
-    "test": "node test/libraries.test.mjs && node test/text-runs.test.mjs && node test/package.test.mjs && node test/types.test.mjs",
+    "test": "node test/libraries.test.mjs && node test/text-runs.test.mjs && node test/package.test.mjs && node test/types.test.mjs && node test/docs.test.mjs",
     "render": "node bin/framesrc.mjs render example && node bin/framesrc.mjs render example-app",
     "serve": "node bin/framesrc.mjs serve example",
     "site": "node tools/build-site.mjs",

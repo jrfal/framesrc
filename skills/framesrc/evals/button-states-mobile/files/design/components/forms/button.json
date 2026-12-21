@@ -1,0 +1,62 @@
+{
+  "$schema": "https://framesrc.dev/schema/0.1/design.schema.json",
+  "formatVersion": "0.1",
+  "kind": "component",
+  "name": "forms/button",
+  "description": "Primary call to action. Use secondary for less important actions next to a primary button.",
+  "props": {
+    "variant": { "type": "enum", "values": ["primary", "secondary"], "default": "primary" },
+    "label": { "type": "string", "default": "Button" },
+    "showIcon": { "type": "boolean", "default": false }
+  },
+  "root": {
+    "id": "root",
+    "type": "box",
+    "layout": {
+      "direction": "row",
+      "gap": "{space.2}",
+      "align": "center",
+      "justify": "center",
+      "padding": ["{space.2}", "{space.4}"]
+    },
+    "width": "hug",
+    "height": 40,
+    "fill": "{color.action.primary}",
+    "radius": "{radius.md}",
+    "children": [
+      {
+        "id": "icon",
+        "type": "vector",
+        "src": "assets/icons/arrow-right.svg",
+        "width": 16,
+        "height": 16,
+        "fill": "{color.text.on-action}",
+        "visible": "{props.showIcon}",
+        "$extensions": { "com.figma": { "nodeId": "12:342" } }
+      },
+      {
+        "id": "label",
+        "type": "text",
+        "text": "{props.label}",
+        "style": "{type.label}",
+        "color": "{color.text.on-action}",
+        "$extensions": { "com.figma": { "nodeId": "12:343" } }
+      }
+    ],
+    "$extensions": { "com.figma": { "nodeId": "12:341" } }
+  },
+  "variants": {
+    "variant=secondary": {
+      "root": {
+        "fill": "{color.action.secondary}",
+        "border": { "width": 1, "color": "{color.border.default}" }
+      },
+      "label": { "color": "{color.text.primary}" },
+      "icon": { "fill": "{color.text.primary}" }
+    }
+  },
+  "$extensions": {
+    "com.figma": { "key": "3f9a1c2e8b7d4a6f9e0c1b2a3d4e5f60", "nodeId": "12:340" },
+    "dev.acme.handoff": { "ticket": "DS-142", "owner": "design-systems" }
+  }
+}
