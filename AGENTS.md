@@ -38,6 +38,7 @@ docs/implementing.md        building UI code from designs (tokens -> CSS variabl
 skills/framesrc/            a Claude skill that points agents at docs/agent-guide.md; evals/ holds its test cases
 tools/build-site.mjs        builds framesrc.dev into site/ (README, SPEC, schemas at their $id URLs, rendered examples)
 .github/workflows/pages.yml validates, tests, builds the site and deploys it to GitHub Pages on push to main
+.github/workflows/publish.yml publishes to npm on a v* tag (trusted publishing, no token); skips versions already on npm
 example/                    tokens/, components/, screens/, assets/; must always validate
 example-app/                project that uses example/ as library "ds"; must always validate
 test/libraries.test.mjs     validator + renderer tests for libraries (npm test at the root)
