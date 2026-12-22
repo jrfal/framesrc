@@ -44,6 +44,7 @@ example/                    tokens/, components/, screens/, assets/; must always
 example-app/                project that uses example/ as library "ds"; must always validate
 test/libraries.test.mjs     validator + renderer tests for libraries (npm test at the root)
 test/slots.test.mjs         validator + renderer tests for slots (SPEC.md §8.4)
+test/render.test.mjs        renderer tests for other rules (instance overrides bound to props)
 plugin/                     Figma plugin (TypeScript, esbuild), see plugin/README.md
 SPEC.md                     the format spec (normative, for tool builders). Keep it in sync with schema/, lib/ and types/
 CHANGELOG.md                format changes per version, and how to update files
