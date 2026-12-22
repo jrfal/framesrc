@@ -19,6 +19,33 @@ export const isRef = (v: unknown): v is string => typeof v === "string" && /^\{.
 export const refPath = (v: string) => v.slice(1, -1);
 export const isPropRef = (v: unknown): v is string => isRef(v) && v.startsWith("{props.");
 export const propName = (v: string) => v.slice(7, -1);
+// ---- slots (SPEC.md §8.4) ----
+// A component's slot frames, by slot prop name: layers whose componentPropertyReferences carry slotContentId.
+// Works on a component and on an instance (whose sublayers keep the references). Doesn't look inside nested
+// instances, whose slots belong to their own components, or inside slot frames, whose content isn't the tree's.
+// unbound: also frames that place a slot Figma can't bind (plugin data "slot"; see buildSlot in importer.ts),
+// including a component's root.
+export function slotFrames(root: BaseNode, { unbound = false } = {}): Map<string, FrameNode> {
+  const out = new Map<string, FrameNode>();
+  const own = unbound ? slotNameOf(root, true) : undefined;
+  if (own) return out.set(own, root as FrameNode);
+  const walk = (n: BaseNode) => {
+    for (const c of "children" in n ? (n as ChildrenMixin).children : []) {
+      const name = slotNameOf(c, unbound);
+      if (name) out.set(name, c as FrameNode);
+      else if (c.type !== "INSTANCE") walk(c);
+    }
+  };
+  walk(root);
+  return out;
+}
+// the slot property a layer is the slot frame of (the plugin typings don't list slotContentId yet)
+export const slotKeyOf = (n: BaseNode): string | undefined =>
+  ((n as SceneNode).componentPropertyReferences as Record<string, string> | null | undefined)?.slotContentId;
+// the slot prop a frame places: its SLOT property's name or, with unbound, the name the plugin recorded
+export const slotNameOf = (n: BaseNode, unbound = false): string | undefined =>
+  slotKeyOf(n)?.split("#")[0] ?? (unbound ? getData<string>(n as SceneNode, "slot") : undefined);
+
 export const tokenToFigmaName = (path: string) => path.split(".").join("/");
 export const figmaNameToToken = (name: string) => name.split("/").map((s) => s.trim()).join(".");
 

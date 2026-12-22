@@ -2,8 +2,8 @@
 // import: properties that haven't changed since import keep their original spelling from the file.
 
 import type { DesignFile, DNode, PropDef, ProjectBundle, FileChanges, Dim } from "./format";
-import { NODE_KEY_ORDER, DEFAULTS, LAYOUT_DEFAULTS, BORDER_DEFAULTS } from "./format";
-import { getData, setData, toHex, deepEqual, clone, slug, round2, styleNameToWeight, figmaNameToToken } from "./util";
+import { NODE_KEY_ORDER, DEFAULTS, LAYOUT_DEFAULTS, BORDER_DEFAULTS, childList } from "./format";
+import { getData, setData, toHex, deepEqual, clone, slug, round2, styleNameToWeight, figmaNameToToken, slotFrames, slotNameOf } from "./util";
 import { exportTokens } from "./tokens";
 import { Log } from "./log";
 import { allDesigns, figmaKeyOf } from "./libraries";
@@ -343,8 +343,29 @@ async function deriveInstance(i: InstanceNode, d: Obj, ctx?: ExportCtx) {
     } else if (p.type === "VARIANT" && (fileProps[base]?.type === "boolean" || isBoolOptions(def?.variantOptions))) props[base] = p.value === "true";
     else props[base] = p.value;
   }
+  // slot content (SPEC.md §8.4) belongs to the design being exported, so it's exported like its own layers.
+  // Only on push (ctx): a slot that still shows the component's default content isn't set.
+  const filled = new Set<SceneNode>();
+  if (ctx) {
+    const frames = slotFrames(i), mainFrames = slotFrames(main);
+    for (const [key, def] of Object.entries(defs)) {
+      if (def.type !== "SLOT") continue;
+      const base = key.split("#")[0], frame = frames.get(base);
+      if (!frame || showsDefault(frame, mainFrames.get(base))) continue;
+      const kids: DNode[] = [];
+      for (const c of frame.children) kids.push(await exportTree(c, ctx));
+      props[base] = kids;
+      filled.add(frame);
+    }
+  }
   if (Object.keys(props).length) d.props = props;
-  if (ctx) await checkOverrides(i, d, ctx);
+  if (ctx) await checkOverrides(i, d, ctx, filled);
+}
+// An instance's slot frame still shows its component's default content when its children are the instance's
+// copies of the main slot frame's children (Figma gives a copy the id "I<instance>;...;<source id>").
+function showsDefault(frame: FrameNode, main: FrameNode | undefined): boolean {
+  const mine = frame.children, theirs = main?.children ?? [];
+  return mine.length === theirs.length && mine.every((c, j) => c.id.startsWith("I") && c.id.endsWith(`;${theirs[j].id}`));
 }
 
 // Fields that don't change what a design looks like, or that Figma recomputes on its own.
@@ -360,11 +381,15 @@ const PROP_FIELDS: Record<string, string[]> = {
 
 // Instances may only set declared props. Figma lets people edit an instance's layers directly; those edits
 // have no place in the file, so warn and record them (pull uses the list to avoid wiping them unasked).
-async function checkOverrides(i: InstanceNode, d: Obj, ctx: ExportCtx) {
+// Changes inside a slot frame this instance fills are its slot content, which is saved (filled).
+async function checkOverrides(i: InstanceNode, d: Obj, ctx: ExportCtx, filled = new Set<SceneNode>()) {
   for (const o of i.overrides ?? []) {
     if (o.id === i.id) continue; // the instance's own fields are exported like any node's
     const n = await figma.getNodeByIdAsync(o.id) as SceneNode | null;
     if (!n) continue;
+    let up: BaseNode | null = n;
+    while (up && up !== i && !filled.has(up as SceneNode)) up = up.parent;
+    if (up && up !== i) continue;
     // a prop binding only counts if the prop is this instance's: inside a nested instance it belongs to the
     // nested component, and the file can't give that nested instance different prop values per outer instance
     let owner: BaseNode | null = n.type === "INSTANCE" ? n.parent : n;
@@ -400,7 +425,8 @@ export async function deriveFileProps(top: ComponentNode | ComponentSetNode): Pr
       const node = await figma.getNodeByIdAsync(String(def.defaultValue));
       const o = node?.parent?.type === "COMPONENT_SET" ? node.parent : node;
       out[name] = { type: "component", default: o ? designNameOf(o) ?? slug((o as SceneNode).name) : "" };
-    } else continue;
+    } else if (def.type === "SLOT") out[name] = { type: "slot" }; // its default comes from the slot frame (exportDesign)
+    else continue;
     if (def.description) out[name].description = def.description;
   }
   return out;
@@ -464,9 +490,14 @@ async function exportTree(n: SceneNode, ctx: ExportCtx, isRoot = false): Promise
   ctx.ids.add(d.id as string);
   d = normalize(d, snap?.original, keyOrder);
   if (d.type === "box" && "children" in n) {
-    const kids: DNode[] = [];
-    for (const c of (n as FrameNode).children) kids.push(await exportTree(c, ctx));
-    if (kids.length) d.children = kids;
+    // a slot frame places its slot; its content is the slot's default, exported with the props (exportDesign)
+    const slot = slotNameOf(n, true);
+    if (slot) d.children = `{props.${slot}}`;
+    else {
+      const kids: DNode[] = [];
+      for (const c of (n as FrameNode).children) kids.push(await exportTree(c, ctx));
+      if (kids.length) d.children = kids;
+    }
     d = normalize(d, snap?.original, keyOrder);
   }
   return d as DNode;
@@ -475,7 +506,7 @@ async function exportTree(n: SceneNode, ctx: ExportCtx, isRoot = false): Promise
 function flatten(n: DNode, out = new Map<string, Obj>()): Map<string, Obj> {
   const { children, ...rest } = n;
   out.set(n.id, rest);
-  (children ?? []).forEach((c) => flatten(c, out));
+  childList(n).forEach((c) => flatten(c, out));
   return out;
 }
 // Patches change styles only (SPEC.md §8.3), so a variant that changes the tree is mapped as far as styles allow:
@@ -504,12 +535,12 @@ function diff(base: Map<string, Obj>, other: Map<string, Obj>, parentOf: Map<str
 }
 const parents = (n: DNode, out = new Map<string, string | null>(), parent: string | null = null): Map<string, string | null> => {
   out.set(n.id, parent);
-  (n.children ?? []).forEach((c) => parents(c, out, n.id));
+  childList(n).forEach((c) => parents(c, out, n.id));
   return out;
 };
 function findNode(n: DNode, id: string): DNode | undefined {
   if (n.id === id) return n;
-  for (const c of n.children ?? []) { const f = findNode(c, id); if (f) return f; }
+  for (const c of childList(n)) { const f = findNode(c, id); if (f) return f; }
 }
 const orderKeys = (n: Obj): Obj => {
   const rank = (k: string) => { const i = NODE_KEY_ORDER.indexOf(k); return i < 0 ? NODE_KEY_ORDER.length : i; };
@@ -520,18 +551,18 @@ const orderKeys = (n: Obj): Obj => {
 function mergeNew(root: DNode, tree: DNode, ctx: ExportCtx) {
   const ids = new Set(flatten(root).keys());
   const visit = (n: DNode) => {
-    const kids = n.children ?? [];
+    const kids = childList(n);
     kids.forEach((c, i) => {
       if (ids.has(c.id)) { visit(c); return; }
       const parent = findNode(root, n.id);
-      if (!parent || parent.type !== "box") return; // diff warns and skips it
+      if (!parent || parent.type !== "box" || typeof parent.children === "string") return; // diff warns and skips it
       const prev = kids.slice(0, i).reverse().find((k) => ids.has(k.id) && parents(root).get(k.id) === n.id);
-      const siblings = (parent.children ??= []);
+      const siblings = (parent.children ??= []) as DNode[];
       const at = prev ? siblings.findIndex((x) => x.id === prev.id) + 1 : 0;
       // layers moved in from elsewhere stay where the base has them (checkStructure reports the move)
       const prune = (x: DNode): DNode => {
         const { children, ...rest } = x;
-        const kept = (children ?? []).filter((k) => !ids.has(k.id)).map(prune);
+        const kept = (Array.isArray(children) ? children : []).filter((k) => !ids.has(k.id)).map(prune);
         return (kept.length ? { ...rest, children: kept } : rest) as DNode;
       };
       const copy = prune(clone(c));
@@ -604,7 +635,7 @@ async function exportComponentSet(set: ComponentSetNode, props: Record<string, P
     if (Object.keys(p).length) variants[changed.map((k) => fmt(k, comboOf(c)[k])).join(",")] = p;
   }
   // order patches like the original file where possible
-  return { root, variants };
+  return { root, variants, base: baseComp };
 }
 
 // ---------------------------------------------------------------- project
@@ -638,19 +669,44 @@ async function exportDesign(top: SceneNode, original: DesignFile | undefined, ct
       ext["com.figma"] = { ...((ext["com.figma"] as Obj | undefined) ?? {}), key: comp.key };
       out.$extensions = ext;
     }
+    let base: ComponentNode = comp as ComponentNode;
     if (comp.type === "COMPONENT_SET") {
-      const { root, variants } = await exportComponentSet(comp, props as Record<string, PropDef>, ctx);
-      out.root = root;
+      const r = await exportComponentSet(comp, props as Record<string, PropDef>, ctx);
+      out.root = r.root;
+      base = r.base;
+      ctx.ids = new Set(flatten(r.root).keys());
+      ctx.where = name;
+      const variants = r.variants;
       for (const [k, patch] of Object.entries(variants)) variants[k] = sortLike(patch, original?.variants?.[k] as Obj | undefined);
       if (Object.keys(variants).length) out.variants = sortLike(variants, original?.variants);
     } else out.root = await exportTree(comp, ctx, true);
+    // a slot's default is the content of its frame in the (default variant of the) component
+    const frames = slotFrames(base, { unbound: true });
+    for (const [k, p] of Object.entries(props)) {
+      if ((p as PropDef).type !== "slot") continue;
+      const kids: DNode[] = [];
+      for (const c of frames.get(k)?.children ?? []) kids.push(await exportTree(c, ctx));
+      const next = { ...(p as Obj) };
+      if (kids.length || (snap?.original[k] && "default" in snap.original[k])) next.default = kids;
+      else delete next.default;
+      props[k] = next;
+    }
   } else out.root = await exportTree(top, ctx, true);
+  // files that use slots are framesrc 0.2 (SPEC.md §11)
+  if (usesSlots(out)) out.formatVersion = "0.2";
 
   const order = [...Object.keys(original ?? {}), "$schema", "formatVersion", "kind", "name", "description", "props", "root", "variants", "$extensions"];
   const sorted: Obj = {};
   for (const k of order) if (k in out && !(k in sorted)) sorted[k] = out[k];
   for (const k of Object.keys(out)) if (!(k in sorted)) sorted[k] = out[k];
   return sorted as unknown as DesignFile;
+}
+function usesSlots(file: Obj): boolean {
+  const props = Object.values((file.props as Record<string, PropDef> | undefined) ?? {});
+  const walk = (n: DNode): boolean =>
+    typeof n.children === "string" || childList(n).some(walk) ||
+    Object.values(n.props ?? {}).some((v) => Array.isArray(v));
+  return props.some((p) => p.type === "slot") || walk(file.root as DNode);
 }
 // file ids carried by a design's layers; an instance's sublayers belong to its component
 function idsIn(n: BaseNode, out = new Set<string>()): Set<string> {

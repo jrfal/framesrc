@@ -53,7 +53,8 @@ export interface DNode {
   radius?: Radius;
   shadow?: Ref | InlineShadow[];
   clip?: boolean;
-  children?: DNode[];
+  /** Child nodes, or in a component, "{props.x}" for a slot prop (SPEC.md §8.4). */
+  children?: DNode[] | string;
   // text
   text?: string | TextRun[];
   style?: Typography;
@@ -69,15 +70,19 @@ export interface DNode {
   strokeWidth?: Dim;
   // instance
   component?: string;
-  props?: Record<string, string | number | boolean>;
+  /** Prop values; a slot prop takes an array of nodes, which belong to the file containing the instance. */
+  props?: Record<string, string | number | boolean | DNode[]>;
   [key: string]: unknown;
 }
 
+/** A node's children as an array: empty when it has none, or when they're a slot reference. */
+export const childList = (n: DNode): DNode[] => (Array.isArray(n.children) ? n.children : []);
+
 export interface PropDef {
-  type: "string" | "number" | "boolean" | "enum" | "component";
+  type: "string" | "number" | "boolean" | "enum" | "component" | "slot";
   values?: string[];
   allowed?: string[];
-  default?: string | number | boolean;
+  default?: string | number | boolean | DNode[];
   description?: string;
 }
 

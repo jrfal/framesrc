@@ -4,14 +4,15 @@
 // records a component key, and otherwise built as local copies on the "Libraries" page.
 
 import type { DesignFile, DNode, ProjectBundle, Dim, Paint, PropDef, Spacing, Radius, TextRun } from "./format";
-import { getData, setData, isRef, refPath, isPropRef, propName, dtcgColorToRGBA, dtcgDimToPx, parseHex, clone } from "./util";
+import { childList } from "./format";
+import { getData, setData, isRef, refPath, isPropRef, propName, dtcgColorToRGBA, dtcgDimToPx, parseHex, clone, slotFrames } from "./util";
 import { importTokens, TokenIndex, fontFor, shadowToEffects } from "./tokens";
 import { deriveNode, deriveFileProps, setLibraryNames, PAGE_COMPONENTS, PAGE_SCREENS, PAGE_LIBRARIES } from "./exporter";
 import { allDesigns, allTokenFiles, figmaKeyOf, resolveName, type DesignEntry, type ProjectRef } from "./libraries";
 import { Log } from "./log";
 
 type Frameish = FrameNode | ComponentNode;
-type Pending = { node: SceneNode; field: "characters" | "visible" | "mainComponent"; prop: string };
+type Pending = { node: SceneNode; field: "characters" | "visible" | "mainComponent" | "slotContentId"; prop: string };
 
 interface Ctx {
   design: DesignFile;
@@ -117,10 +118,43 @@ async function build(d: DNode, parent: BaseNode & ChildrenMixin, ctx: Ctx, targe
   ctx.snapshots.push({ node, original: d });
 
   if (d.type === "box") {
-    for (const child of d.children ?? []) await build(child, node as Frameish, ctx);
+    if (typeof d.children === "string") await buildSlot(node as Frameish, d, ctx);
+    else for (const child of d.children ?? []) await build(child, node as Frameish, ctx);
     hugNonLayout(node as Frameish, d);
   }
   return node;
+}
+
+// A box that places a slot (SPEC.md §8.4) becomes the component's slot frame. Its default content, which the
+// component's file wrote, is built inside it; the SLOT property is wired up once properties exist.
+async function buildSlot(frame: Frameish, d: DNode, ctx: Ctx) {
+  const prop = propName(d.children as string);
+  const def = ctx.design.props?.[prop];
+  if (ctx.design.kind !== "component" || def?.type !== "slot") { ctx.log.warn(`${ctx.where}>${d.id}: children "${d.children}" isn't a slot of this component`); return; }
+  for (const child of Array.isArray(def.default) ? def.default : []) await build(child, frame, ctx);
+  setData(frame, "slot", prop); // so push still writes the slot if Figma doesn't take the binding (exporter.ts)
+  if (d.layout?.direction === "grid") {
+    ctx.log.warn(`${ctx.where}>${d.id}: Figma can't make a grid frame a slot, so slot "${prop}" is a plain frame here and instances can't fill it in Figma (the file keeps it)`);
+    return;
+  }
+  ctx.pending.push({ node: frame, field: "slotContentId", prop });
+}
+
+// Slot content an instance sets is built inside the instance's slot frames. It belongs to the design being
+// built (ctx), not to the instance's component: its ids, names, assets and {props.x} resolve there.
+async function fillSlots(inst: InstanceNode, d: DNode, comp: DesignFile, ctx: Ctx) {
+  const frames = slotFrames(inst);
+  for (const [name, v] of Object.entries(d.props ?? {})) {
+    if (comp.props?.[name]?.type !== "slot") continue;
+    if (!Array.isArray(v)) {
+      ctx.log.warn(`${ctx.where}>${d.id}: slot "${name}" is passed on (${v}), which the plugin can't show in Figma yet; it shows "${d.component}"'s default content, and the file keeps it as written`);
+      continue;
+    }
+    const frame = frames.get(name);
+    if (!frame) { ctx.log.warn(`${ctx.where}>${d.id}: "${d.component}" has no slot frame for "${name}" in Figma, so its content isn't shown`); continue; }
+    for (const c of [...frame.children]) c.remove();
+    for (const c of v) await build(c, frame, ctx);
+  }
 }
 
 const SIZING_KEYS = ["width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight"] as const;
@@ -407,9 +441,12 @@ async function createInstance(d: DNode, ctx: Ctx): Promise<InstanceNode | null> 
     else if (def.type === "TEXT" && pdef) set[key] = String(props[base]);
   }
   if (Object.keys(set).length) inst.setProperties(set);
+  await fillSlots(inst, d, comp, ctx);
   if (swap) ctx.pending.push({ node: inst, field: "mainComponent", prop: swap });
   return inst;
 }
+
+const e2where = (ctx: Ctx, n: SceneNode) => `${ctx.where}>${getData<string>(n, "id") ?? n.name}`;
 
 // ---------------------------------------------------------------- components
 
@@ -435,7 +472,7 @@ function pickVariant(set: ComponentSetNode, d: DesignFile, props: Record<string,
 export function applyVariants(d: DesignFile, props: Record<string, unknown>): DNode {
   const tree = clone(d.root);
   const byId = new Map<string, DNode>();
-  const index = (n: DNode) => { byId.set(n.id, n); (n.children ?? []).forEach(index); };
+  const index = (n: DNode) => { byId.set(n.id, n); childList(n).forEach(index); };
   index(tree);
   for (const [key, patch] of Object.entries(d.variants ?? {})) {
     const match = key.split(",").every((c) => { const [k, v] = c.split("="); return String(props[k]) === v; });
@@ -503,7 +540,7 @@ async function buildComponent(e: DesignEntry, page: PageNode, ctx0: BaseCtx) {
   const keys = new Map<string, string>();
   const defs = top.componentPropertyDefinitions;
   const figmaType = (p: PropDef): ComponentPropertyType | null =>
-    p.type === "string" ? "TEXT" : p.type === "boolean" ? "BOOLEAN" : p.type === "component" ? "INSTANCE_SWAP" : null;
+    p.type === "string" ? "TEXT" : p.type === "boolean" ? "BOOLEAN" : p.type === "component" ? "INSTANCE_SWAP" : p.type === "slot" ? "SLOT" : null;
   for (const [key, def] of Object.entries(defs)) {
     const base = key.split("#")[0];
     const p = d.props?.[base];
@@ -515,8 +552,17 @@ async function buildComponent(e: DesignEntry, page: PageNode, ctx0: BaseCtx) {
     if (vprops.has(name)) continue;
     const type = figmaType(p);
     if (!type) { if (p.type === "number") ctx.log.info(`${d.name}: number prop "${name}" kept in the file only (Figma has no number props)`); continue; }
-    let def: string | boolean = p.type === "boolean" ? Boolean(p.default) : String(p.default ?? "");
+    let def: string | boolean = p.type === "boolean" ? Boolean(p.default) : p.type === "slot" ? "" : String(p.default ?? "");
     const opts: ComponentPropertyOptions = {};
+    if (p.type === "slot") {
+      // a slot's default is the content of its frame; allowed becomes preferred values
+      if (p.description) opts.description = p.description;
+      const preferred = (p.allowed ?? []).map((n) => ctx.registry.get(qualify(n, ctx))).filter(Boolean) as (ComponentNode | ComponentSetNode)[];
+      if (preferred.length) opts.preferredValues = preferred.map((c) => ({ type: c.type === "COMPONENT_SET" ? "COMPONENT_SET" : "COMPONENT", key: c.key }));
+      const existingKey = keys.get(name);
+      keys.set(name, existingKey ? top.editComponentProperty(existingKey, { ...opts }) : top.addComponentProperty(name, type, def, opts));
+      continue;
+    }
     if (p.type === "component") {
       const t = ctx.registry.get(qualify(String(p.default), ctx));
       if (!t) { ctx.log.warn(`${d.name}: default component "${p.default}" for prop "${name}" not found`); continue; }
@@ -531,7 +577,11 @@ async function buildComponent(e: DesignEntry, page: PageNode, ctx0: BaseCtx) {
   for (const pnd of ctx.pending) {
     const key = keys.get(pnd.prop);
     if (!key) continue; // variant props and number props are resolved statically
-    pnd.node.componentPropertyReferences = { ...(pnd.node.componentPropertyReferences ?? {}), [pnd.field]: key };
+    try {
+      pnd.node.componentPropertyReferences = { ...(pnd.node.componentPropertyReferences ?? {}), [pnd.field]: key };
+    } catch (e) {
+      ctx.log.warn(`${e2where(ctx, pnd.node)}: couldn't bind ${pnd.field} to "${pnd.prop}" (${(e as Error).message})`);
+    }
   }
 
   await finishDesign(top, d, ctx);
@@ -588,11 +638,13 @@ function depsOf(e: DesignEntry, designs: Map<string, DesignEntry>): Set<string> 
     const key = resolveName(name, e.project);
     if (key && designs.get(key)?.d.kind === "component") out.add(key);
   };
+  // slot content and slot defaults use components too
   const walk = (n: DNode) => {
-    if (n.type === "instance") { add(n.component); Object.values(n.props ?? {}).forEach(add); }
-    (n.children ?? []).forEach(walk);
+    if (n.type === "instance") for (const v of [n.component, ...Object.values(n.props ?? {})]) Array.isArray(v) ? v.forEach(walk) : add(v);
+    childList(n).forEach(walk);
   };
   walk(e.d.root);
+  for (const p of Object.values(e.d.props ?? {})) if (p.type === "slot" && Array.isArray(p.default)) p.default.forEach(walk);
   for (const patch of Object.values(e.d.variants ?? {})) for (const n of Object.values(patch)) Object.values((n as DNode).props ?? {}).forEach(add);
   for (const p of Object.values(e.d.props ?? {})) if (p.type === "component") { add(p.default); (p.allowed ?? []).forEach(add); }
   return out;

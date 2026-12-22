@@ -33,10 +33,25 @@ class Base {
   }
 }
 
+// Like Figma: a layer becomes a slot frame through componentPropertyReferences.slotContentId, which only frames
+// without grid layout accept (the errors are Figma's names).
+Object.defineProperty(Base.prototype, "componentPropertyReferences", {
+  get() { return this._refs ?? null; },
+  set(v) {
+    if (v?.slotContentId) {
+      if (!["FRAME", "SLOT"].includes(this.type)) throw new Error("cannotApplySlotPropertyToNonFrameNode");
+      if (this.layoutMode === "GRID") throw new Error("cannotApplySlotPropertyToFrameWithGrid");
+    }
+    this._refs = v;
+  },
+});
+// an instance's sublayer (id "I…"): Figma only lets you add layers to the ones that are slot frames
+const isSublayer = (n) => typeof n.id === "string" && n.id.startsWith("I") && n.type !== "INSTANCE";
 class Parent extends Base {
   constructor(type) { super(type); this.children = []; }
-  appendChild(n) { if (n.parent) n.parent.children.splice(n.parent.children.indexOf(n), 1); n.parent = this; this.children.push(n); }
-  insertChild(i, n) { if (n.parent) n.parent.children.splice(n.parent.children.indexOf(n), 1); n.parent = this; this.children.splice(i, 0, n); }
+  _canAdd() { if (isSublayer(this) && !this._refs?.slotContentId) throw new Error(`can't add a layer to instance sublayer ${this.id}, which isn't a slot`); }
+  appendChild(n) { this._canAdd(); if (n.parent) n.parent.children.splice(n.parent.children.indexOf(n), 1); n.parent = this; this.children.push(n); }
+  insertChild(i, n) { this._canAdd(); if (n.parent) n.parent.children.splice(n.parent.children.indexOf(n), 1); n.parent = this; this.children.splice(i, 0, n); }
   findAll(fn) { const out = []; const walk = (n) => { for (const c of n.children ?? []) { if (fn(c)) out.push(c); walk(c); } }; walk(this); return out; }
 }
 
@@ -141,7 +156,7 @@ function cloneSublayer(src, inst) {
   n._base = {};
   if (src.type === "INSTANCE") n._values = structuredClone(src._values);
   // a nested instance copies its source's sublayers, so overrides made inside the main component count as inherited
-  if (src.children) { for (const c of [...(n.children ?? [])]) c.remove(); n.children = []; for (const c of src.children) n.appendChild(cloneSublayer(c, inst)); }
+  if (src.children) { for (const c of [...(n.children ?? [])]) c.remove(); n.children = []; for (const c of src.children) { const k = cloneSublayer(c, inst); k.parent = n; n.children.push(k); } }
   for (const f of OVERRIDE_FIELDS) if (n._get(f) !== undefined) n._base[f] = JSON.stringify(n._get(f));
   if (n.type === "INSTANCE") Object.assign(n._base, { main: n.main, _values: JSON.stringify(n._values) });
   return n;
