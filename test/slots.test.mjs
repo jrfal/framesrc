@@ -1,10 +1,11 @@
-// Validator tests for slots (SPEC.md §8.4). Builds small projects in a temp folder.
+// Validator and renderer tests for slots (SPEC.md §8.4). Builds small projects in a temp folder.
 // Usage: node test/slots.test.mjs
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { validate, formatReport } from "../lib/validate.mjs";
+import { render } from "../lib/render.mjs";
 
 const tmp = mkdtempSync(join(tmpdir(), "framesrc-slots-"));
 let fail = 0;
@@ -119,6 +120,64 @@ r = project({ files: { "components/loop.json": { formatVersion: "0.2", kind: "co
 check(has(r, "instance cycle: loop -> loop"), "a component can't contain itself through slot content", r.out);
 r = project({ files: screen([card("outer", { body: [card("inner", { body: [text("deep")] })] })]) });
 check(r.ok, "a screen can nest a component inside its own slot", r.out);
+
+// ---------- renderer ----------
+// the text of each rendered node with this data-id, in order
+const texts = (html, id) => [...html.matchAll(new RegExp(`data-id="${id}"[^>]*>([^<]*)<`, "g"))].map((m) => m[1]);
+// the HTML of the screen section only (the component sheet follows it)
+const screenHtml = (html) => html.slice(html.indexOf("Screen · s"), html.indexOf("Component · "));
+
+project({ files: screen([card("c", { body: [text("hello", "Hello")], actions: [button("ok", "Save")] })]) });
+let html = render(tmp);
+let sc = screenHtml(html);
+check(/data-id="body"[^>]*>\s*<div data-id="hello"[^>]*>Hello</.test(sc), "slot content is drawn inside the box that places the slot", sc);
+check(texts(sc, "root").includes("Save") && !sc.includes("placeholder"), "an instance's slot content replaces the default", sc);
+check(/Component · card[\s\S]*data-id="placeholder"[^>]*>Content</.test(html), "the component sheet shows slot defaults", html);
+
+project({ files: screen([card("c", {})]) });
+sc = screenHtml(render(tmp));
+check(texts(sc, "placeholder")[0] === "Content", "an unset slot draws its default", sc);
+project({ files: screen([card("c", { body: [] })]) });
+sc = screenHtml(render(tmp));
+check(!sc.includes("placeholder") && /data-id="body"[^>]*>\s*<\/div>/.test(sc), "an empty slot draws nothing", sc);
+
+// {props.x} in slot content refers to the props of the file that wrote it, not the slotted component's
+const titled = { props: { title: { type: "string", default: "Card title" }, body: { type: "slot" }, actions: { type: "slot" } },
+  root: { id: "root", type: "box", children: [{ id: "title", type: "text", text: "{props.title}" }, { id: "body", type: "box", children: "{props.body}" }, { id: "actions", type: "box", children: "{props.actions}" }] } };
+project({ card: titled, files: {
+  "components/page.json": { formatVersion: "0.2", kind: "component", name: "page", props: { title: { type: "string", default: "Page title" }, content: { type: "slot" } },
+    root: { id: "root", type: "box", children: [card("main", { title: "Inner", body: [{ id: "heading", type: "text", text: "{props.title}" }, { id: "wrap", type: "box", children: "{props.content}" }] })] } },
+  ...screen([{ id: "p", type: "instance", component: "page", props: { title: "Outer", content: [text("deep", "From the screen")] } }]),
+} });
+sc = screenHtml(render(tmp));
+check(texts(sc, "heading")[0] === "Outer" && texts(sc, "title")[0] === "Inner", "slot content uses the props of the file that wrote it", sc);
+check(texts(sc, "deep")[0] === "From the screen", "a slot passed on inside slot content draws the outer instance's content", sc);
+
+project({ files: { ...page("{props.content}"), ...screen([{ id: "p", type: "instance", component: "page", props: { content: [text("passed", "Passed on")] } }]) } });
+sc = screenHtml(render(tmp));
+check(texts(sc, "passed")[0] === "Passed on", "a slot passed on to an inner instance draws the outer content", sc);
+
+// across a library: names in slot content resolve against the project of the file that wrote it
+rmSync(join(tmp, "components"), { recursive: true, force: true });
+rmSync(join(tmp, "screens"), { recursive: true, force: true });
+const lib = join(tmp, "lib");
+const writeLib = (path, data) => { const p = join(lib, path); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, JSON.stringify(data, null, 2)); };
+writeLib("components/button.json", { kind: "component", name: "button", root: { id: "root", type: "text", text: "Library button" } });
+writeLib("components/card.json", { formatVersion: "0.2", kind: "component", name: "card", props: { body: { type: "slot", default: [{ id: "def", type: "instance", component: "button" }] } },
+  root: { id: "root", type: "box", children: [{ id: "body", type: "box", children: "{props.body}" }] } });
+const app = join(tmp, "app");
+const writeApp = (path, data) => { const p = join(app, path); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, JSON.stringify(data, null, 2)); };
+writeApp("framesrc.config.json", { libraries: { ds: "../lib" } });
+writeApp("components/button.json", { kind: "component", name: "button", root: { id: "root", type: "text", text: "App button" } });
+writeApp("screens/s.json", { formatVersion: "0.2", kind: "screen", name: "s", root: { id: "root", type: "box", children: [
+  { id: "a", type: "instance", component: "ds:card" },
+  { id: "b", type: "instance", component: "ds:card", props: { body: [{ id: "mine", type: "instance", component: "button" }] } },
+] } });
+r = validate(app);
+check(r.ok, "a screen that fills a library component's slot validates", formatReport(r));
+sc = screenHtml(render(app));
+check(JSON.stringify(texts(sc, "root").filter((t) => t.endsWith("button"))) === JSON.stringify(["Library button", "App button"]),
+  "a library default uses the library's button, and the app's slot content the app's", sc);
 
 rmSync(tmp, { recursive: true });
 console.log(fail ? `${fail} failed` : "all passed");

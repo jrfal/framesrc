@@ -43,7 +43,7 @@ tools/build-site.mjs        builds framesrc.dev into site/ (README, SPEC, schema
 example/                    tokens/, components/, screens/, assets/; must always validate
 example-app/                project that uses example/ as library "ds"; must always validate
 test/libraries.test.mjs     validator + renderer tests for libraries (npm test at the root)
-test/slots.test.mjs         validator tests for slots (SPEC.md §8.4)
+test/slots.test.mjs         validator + renderer tests for slots (SPEC.md §8.4)
 plugin/                     Figma plugin (TypeScript, esbuild), see plugin/README.md
 SPEC.md                     the format spec (normative, for tool builders). Keep it in sync with schema/, lib/ and types/
 CHANGELOG.md                format changes per version, and how to update files
@@ -113,7 +113,7 @@ Before finishing any change, run all of these and make sure they pass: `npm run 
 ## Known limitations / open questions
 
 - **Library support in the plugin hasn't been tried in real Figma.** Untested assumptions: that keys stay stable when pull rebuilds a component in place, that imported remote sets expose their variant children, that library variable names match token names after publishing, and how import errors look. Removing a local copy unbinds any layer outside the synced pages that still uses it.
-- **Slots are in the 0.2 spec, schema, types and validator** (`test/slots.test.mjs`). The renderer, agent guide and Figma plugin don't support them yet, so `example/` doesn't use them.
+- **Slots are in the 0.2 spec, schema, types, validator and renderer** (`test/slots.test.mjs`). The agent guide and Figma plugin don't support them yet, so `example/` doesn't use them: the plugin's round-trip tests run on it. In the renderer, a slot value is `{ nodes, props }`: the nodes, and the props of the file that wrote them.
 - Not in the format yet: interaction states (hover/pressed, possibly modeled as enum props), responsive layouts (one file per breakpoint for now), rich text.
 - Only the default variable mode syncs. Modes should map to DTCG resolver sets.
 - Vector geometry edited in Figma isn't exported for vectors that came from an `.svg` file; `src` is kept. Vectors drawn in Figma export as new SVG assets.
