@@ -113,7 +113,7 @@ Before finishing any change, run all of these and make sure they pass: `npm run 
 ## Known limitations / open questions
 
 - **Library support in the plugin hasn't been tried in real Figma.** Untested assumptions: that keys stay stable when pull rebuilds a component in place, that imported remote sets expose their variant children, that library variable names match token names after publishing, and how import errors look. Removing a local copy unbinds any layer outside the synced pages that still uses it.
-- **Slots are in the 0.2 spec, schema, types, validator and renderer** (`test/slots.test.mjs`). The agent guide and Figma plugin don't support them yet, so `example/` doesn't use them: the plugin's round-trip tests run on it. In the renderer, a slot value is `{ nodes, props }`: the nodes, and the props of the file that wrote them.
+- **Slots are in the 0.2 spec, schema, types, validator, renderer and docs** (`test/slots.test.mjs`; the guide's `layout/panel` example). The Figma plugin doesn't support them yet, so `example/` doesn't use them: the plugin's round-trip tests run on it. In the renderer, a slot value is `{ nodes, props }`: the nodes, and the props of the file that wrote them.
 - Not in the format yet: interaction states (hover/pressed, possibly modeled as enum props), responsive layouts (one file per breakpoint for now), rich text.
 - Only the default variable mode syncs. Modes should map to DTCG resolver sets.
 - Vector geometry edited in Figma isn't exported for vectors that came from an `.svg` file; `src` is kept. Vectors drawn in Figma export as new SVG assets.

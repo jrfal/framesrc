@@ -36,8 +36,28 @@ Use the semantic tokens the design uses (`color.text.secondary`), not the palett
 - `visible: "{props.x}"` means render the node only when `x` is true; a hidden node takes no space.
 - `text: "{props.label}"` renders the prop's value; `src: "{props.avatar}"` uses it as the image source.
 - A `component` prop becomes a prop that takes a component (or an element), restricted to `allowed` when it's listed.
+- A `slot` prop becomes a content prop: see [Slots](#slots).
 - **Variants** become conditional styles: apply each patch whose condition holds, in file order, later ones winning. With CSS this is often a modifier class per condition (`.button--secondary`), in the same order.
 - Instances become uses of the component with those props. An instance's own `width`/`height`/`position` become layout styles on the component's root at that place (a `className` or `style` the component accepts, or a wrapper that sizes it).
+
+## Slots
+
+A `slot` prop is content the caller passes in. Each slot becomes one named content parameter, with the slot's name:
+
+| Target | A slot named `body` | The box with `"children": "{props.body}"` |
+|---|---|---|
+| React | a `body?: ReactNode` prop | `<div className="body">{body ?? <Default />}</div>` |
+| Web Components | `<slot name="body">` | the element that contains the `<slot>`, with default content inside it |
+| Vue | a named slot `body` | `<div class="body"><slot name="body">default</slot></div>` |
+| SwiftUI / Compose | a `@ViewBuilder` / `@Composable` content parameter `body` | the stack that calls it |
+
+- **The box keeps its styles.** The element that renders the slot content gets the box's layout and visual styles, so the content is laid out by it. Don't drop the wrapper, even when it looks redundant.
+- **A slot's name has no special meaning.** In React a slot named `children` naturally becomes the `children` prop. Any other name is an ordinary prop, so keep the design's name.
+- **`default`** becomes the fallback content when the caller passes nothing. An empty array, or no default, means render nothing.
+- **`allowed`** limits the top-level content to instances of those components. Enforce it if the language can (a union of element types), otherwise document it on the prop.
+- **An instance's slot content** becomes the content passed for that prop: in React, JSX for `body={…}` (or nested children for a slot named `children`). Build it like any other part of the file that contains the instance. Its props and tokens come from that file, not from the component it's passed into.
+- **Passing a slot on** (`"props": { "body": "{props.content}" }`) becomes passing the outer component's content parameter to the inner component's.
+- **Slot content can't be styled by the component's variants.** The variants style the wrapper element, never the content inside it.
 
 ## Layout to CSS
 
@@ -91,7 +111,7 @@ Sizing depends on the parent's direction:
 
 ## The reference renderer
 
-`lib/render.mjs` in this package (`node_modules/framesrc/lib/render.mjs`, or [on GitHub](https://github.com/jrfal/framesrc/blob/main/lib/render.mjs)) implements every rule above in about 300 lines. When a table here leaves you unsure, read the function for that property (`sizing`, `layoutStyles`, `boxStyles`, `typography`); its output is the expected result.
+`lib/render.mjs` in this package (`node_modules/framesrc/lib/render.mjs`, or [on GitHub](https://github.com/jrfal/framesrc/blob/main/lib/render.mjs)) implements every rule above in about 300 lines. When a table here leaves you unsure, read the function for that property (`sizing`, `layoutStyles`, `boxStyles`, `typography`, and the `box` branch of `render` for slots); its output is the expected result.
 
 ## Checking code against a design
 
