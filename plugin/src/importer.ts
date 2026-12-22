@@ -125,12 +125,21 @@ async function build(d: DNode, parent: BaseNode & ChildrenMixin, ctx: Ctx, targe
 
 const SIZING_KEYS = ["width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight"] as const;
 // An instance without its own width/height uses the component root's (e.g. a card whose root is "fill").
+// A root size bound to one of the component's props takes this instance's value for it, or the prop's
+// default; the result is then applied in this design, where the component's props don't exist.
 function withComponentSizing(d: DNode, ctx: Ctx): DNode {
   const name = isPropRef(d.component) ? String(ctx.props[propName(d.component!)]) : d.component;
-  const root = name ? ctx.designs.get(qualify(name, ctx))?.d.root : undefined;
-  if (!root) return d;
+  const comp = name ? ctx.designs.get(qualify(name, ctx))?.d : undefined;
+  const root = comp?.root;
+  if (!comp || !root) return d;
+  const props: Record<string, unknown> = { ...defaultsOf(comp) };
+  for (const [k, v] of Object.entries(d.props ?? {})) props[k] = isPropRef(v) ? propValue(v as string, ctx) : v;
   const out: DNode = { ...d };
-  for (const k of SIZING_KEYS) if (out[k] === undefined && root[k] !== undefined) (out as Record<string, unknown>)[k] = root[k];
+  for (const k of SIZING_KEYS) {
+    if (out[k] !== undefined || root[k] === undefined) continue;
+    const v = isPropRef(root[k]) ? props[propName(root[k] as string)] : root[k];
+    if (v !== undefined) (out as Record<string, unknown>)[k] = v;
+  }
   return out;
 }
 
