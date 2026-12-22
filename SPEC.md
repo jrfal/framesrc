@@ -429,7 +429,7 @@ An instance fills it with nodes:
 }
 ```
 
-- **Placing.** A box receives a slot by setting `children` to a reference to a `slot` prop. It draws the slot's nodes as its children, and lays them out with its own `layout`, exactly as if they had been written there ([§6](#6-layout-and-sizing)). A box has either a slot or an array of children, not both: to put fixed nodes beside slot content, wrap the slot in a box of its own. Each slot prop MUST be placed at most once in the component's tree.
+- **Placing.** A box receives a slot by setting `children` to a reference to a `slot` prop. It draws the slot's nodes as its children, and lays them out with its own `layout`, exactly as if they had been written there ([§6](#6-layout-and-sizing)). A box has either a slot or an array of children, not both: to put fixed nodes beside slot content, wrap the slot in a box of its own. Each slot prop MUST be used at most once in the component's file, counting both placing it and passing it on, since its content would otherwise appear twice with the same `id`s.
 - **Values.** A slot's value is an array of nodes, or a reference to a `slot` prop of the component that contains the instance, which passes that content through. `[]` is empty. A slot without a value or `default` is empty.
 - **Ownership.** Slot content belongs to the file that wrote it: a `default` to the component's file, and an instance's value to the file that contains the instance. Its node `id`s MUST be unique within that file, together with all the file's other nodes. Component names and asset paths in it resolve against that file's project ([§2.4](#name-resolution)). Prop references in it refer to the props of the component that file defines, so a screen's slot content can't contain them.
 - **Allowed.** If the prop has `allowed`, every top-level node of its value, and of its `default`, MUST be an instance of one of those components. Nodes further down aren't restricted.
@@ -497,7 +497,7 @@ A validator MUST report as errors:
 - `enum` defaults not in `values`;
 - variant keys that use unknown props, values outside an `enum`, or props that aren't `enum` or `boolean`; patches for ids that aren't in the component's own tree; patch properties that don't apply to the node's type; and patches that set an instance's `slot` props ([§8.3](#83-variants));
 - instances of components that don't exist, of screens, or with props that aren't declared or values that aren't valid ([§9](#9-instances));
-- slot problems: `children` that refers to anything but a `slot` prop, a slot placed more than once, slot values and defaults that aren't arrays of valid nodes or references to a `slot` prop, and top-level nodes that `allowed` doesn't permit ([§8.4](#84-slots));
+- slot problems: `children` that refers to anything but a `slot` prop, a `slot` prop referenced anywhere but a box's `children` or an instance's slot value, a slot used more than once, slot values and defaults that aren't arrays of valid nodes or references to a `slot` prop, and top-level nodes that `allowed` doesn't permit ([§8.4](#84-slots));
 - components that contain themselves, including through slot content;
 - files that use a feature added after 0.1 without declaring `"formatVersion": "0.2"` ([§11](#11-versioning));
 - asset files that don't exist;
