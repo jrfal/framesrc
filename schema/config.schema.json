@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://framesrc.dev/schema/0.1/config.schema.json",
+  "$id": "https://framesrc.dev/schema/0.2/config.schema.json",
   "title": "framesrc project config (framesrc.config.json)",
   "description": "Optional file at a project's root. Declares the libraries (other design projects) whose components and tokens this project uses.",
   "type": "object",

@@ -41,6 +41,17 @@ const port = serve("x", { port: 0, log: () => {} }).address();
 `);
 check(r.ok, "the library API type-checks", r.out);
 
+// a component with slots, and a screen that fills them
+r = tsc("slots", `
+export const card: F.DesignFile = { formatVersion: "0.2", kind: "component", name: "layout/card",
+  props: { body: { type: "slot", default: [{ id: "placeholder", type: "text", text: "Content" }] }, actions: { type: "slot", allowed: ["forms/button"] } },
+  root: { id: "root", type: "box", children: [{ id: "body", type: "box", children: "{props.body}" }, { id: "actions", type: "box", children: "{props.actions}" }] } };
+export const screen: F.DesignFile = { formatVersion: "0.2", kind: "screen", name: "home",
+  root: { id: "root", type: "box", children: [{ id: "card", type: "instance", component: "layout/card",
+    props: { body: [{ id: "hello", type: "text", text: "Hello" }], actions: [] } }] } };
+`);
+check(r.ok, "slot props, slot children and slot content type-check", r.out);
+
 // invalid files must not
 const bad = {
   "a box with text": `{ kind: "screen", name: "s", root: { id: "r", type: "box", text: "hi" } }`,
@@ -51,6 +62,8 @@ const bad = {
   "an enum prop without values": `{ kind: "component", name: "c", props: { v: { type: "enum", default: "a" } }, root: { id: "r", type: "box" } }`,
   "a run object with neither style nor color": `{ kind: "screen", name: "s", root: { id: "r", type: "text", text: [{ text: "x" }] } }`,
   "a literal color without #": `{ kind: "screen", name: "s", root: { id: "r", type: "box", fill: "red" } }`,
+  "slot content set in a variant": `{ kind: "component", name: "c", root: { id: "r", type: "instance", component: "x" }, variants: { "a=b": { r: { props: { body: [] } } } } }`,
+  "a slot default that isn't nodes": `{ kind: "component", name: "c", props: { body: { type: "slot", default: "x" } }, root: { id: "r", type: "box" } }`,
 };
 for (const [what, json] of Object.entries(bad)) {
   r = tsc("bad", `export const f: F.DesignFile = ${json};`);

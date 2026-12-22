@@ -36,7 +36,9 @@ mkdirSync(out, { recursive: true });
 
 // ---------- schemas: published at the path in their $id ----------
 const schemaUrls = {}; // repo path -> site path
-for (const f of readdirSync(join(repoRoot, "schema")).filter((f) => f.endsWith(".json"))) {
+// The current schemas are in schema/; earlier versions stay published from schema/<version>/.
+const schemaFiles = readdirSync(join(repoRoot, "schema"), { recursive: true }).map((f) => f.split("\\").join("/")).filter((f) => f.endsWith(".json")).sort();
+for (const f of schemaFiles) {
   const text = readFileSync(join(repoRoot, "schema", f), "utf8");
   const id = JSON.parse(text).$id;
   if (typeof id !== "string" || !id.startsWith(SITE + "/")) throw new Error(`schema/${f}: $id must start with ${SITE}/`);

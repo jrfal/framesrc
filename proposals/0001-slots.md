@@ -1,8 +1,8 @@
 # Proposal 0001: Slots
 
-**Status:** draft, for discussion
+**Status:** accepted, in the 0.2 spec and schema; validator, renderer, docs and Figma plugin to do
 **Targets:** framesrc 0.2
-**Closes:** the first gap in [SPEC.md §14](../SPEC.md#14-not-in-01)
+**Closes:** the slots gap that SPEC 0.1 listed in §14. Specified in [SPEC.md §8.4](../SPEC.md#84-slots)
 
 ## Summary
 

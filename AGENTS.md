@@ -21,6 +21,7 @@ Goals, in priority order:
 ```
 schema/design.schema.json   JSON Schema (2020-12) for component and screen files
 schema/config.schema.json   JSON Schema for framesrc.config.json (libraries)
+schema/0.1/                 frozen 0.1 schemas, still published at their $id URLs; never edit
 lib/                        the npm package "framesrc": functions only, no side effects on import
 lib/index.mjs               package entry: re-exports the modules below, plus the schemas
 lib/project.mjs             loads a project + its libraries; resolves "alias:name". Shared by validate and render
@@ -44,6 +45,8 @@ example-app/                project that uses example/ as library "ds"; must alw
 test/libraries.test.mjs     validator + renderer tests for libraries (npm test at the root)
 plugin/                     Figma plugin (TypeScript, esbuild), see plugin/README.md
 SPEC.md                     the format spec (normative, for tool builders). Keep it in sync with schema/, lib/ and types/
+CHANGELOG.md                format changes per version, and how to update files
+proposals/                  design proposals for format changes (0001-slots.md)
 README.md                   short introduction and quick start
 ```
 
@@ -54,6 +57,7 @@ README.md                   short introduction and quick start
 - **Tool-specific data** goes in `$extensions` under reverse-domain keys (`com.figma`, …), on files or nodes. Tools must keep keys they don't understand.
 - **Layout vocabulary comes from CSS, not Figma**: flex/grid `layout`, sizing is `hug` | `fill` | fixed, and `padding`/`radius` use CSS shorthand order.
 - **Five node types**: `box`, `text`, `image`, `vector`, `instance`. `id` is stable and unique within a file, and editors must keep it unchanged.
+- **Slots (0.2)** are a `slot` prop type, not a node type. A component places one with a box's `"children": "{props.name}"`; an instance sets it to an array of nodes, which belong to the instance's file (ids, names, assets, `{props.x}`). Variants can't set or patch slot content. Files that use slots declare `formatVersion: "0.2"` (SPEC.md §8.4).
 - **Instances set only declared props.** There are no arbitrary overrides; every customization point is part of the component's API.
 - **Variants are patches**, keyed by node id, on top of the base tree. Keys look like `prop=value` or `a=x,b=y`. Every matching patch applies in file order, and each property is replaced whole, never merged. Patches change styles only, never structure.
 - **A value is a whole reference or a literal.** There's no string interpolation.
@@ -108,7 +112,8 @@ Before finishing any change, run all of these and make sure they pass: `npm run 
 ## Known limitations / open questions
 
 - **Library support in the plugin hasn't been tried in real Figma.** Untested assumptions: that keys stay stable when pull rebuilds a component in place, that imported remote sets expose their variant children, that library variable names match token names after publishing, and how import errors look. Removing a local copy unbinds any layer outside the synced pages that still uses it.
-- Not in the format yet: slots, interaction states (hover/pressed, possibly modeled as enum props), responsive layouts (one file per breakpoint for now), rich text.
+- **Slots are in the 0.2 spec, schema and types only.** The validator crashes on a box whose `children` is a slot reference, and the renderer, agent guide and Figma plugin don't support slots yet.
+- Not in the format yet: interaction states (hover/pressed, possibly modeled as enum props), responsive layouts (one file per breakpoint for now), rich text.
 - Only the default variable mode syncs. Modes should map to DTCG resolver sets.
 - Vector geometry edited in Figma isn't exported for vectors that came from an `.svg` file; `src` is kept. Vectors drawn in Figma export as new SVG assets.
 - Number props exist only in the file (Figma has no number component property). They survive through snapshots.

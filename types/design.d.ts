@@ -1,4 +1,4 @@
-// Types for framesrc 0.1 files. They follow schema/design.schema.json and schema/config.schema.json;
+// Types for framesrc 0.2 files. They follow schema/design.schema.json and schema/config.schema.json;
 // SPEC.md defines what each property means. The schemas are normative: where these types and a schema
 // disagree, the schema wins. test/types.test.mjs checks the example projects against these types.
 
@@ -115,10 +115,23 @@ export interface ComponentProp extends PropBase {
   allowed?: ComponentRef[];
   default?: ComponentRef;
 }
-export type PropDefinition = StringProp | NumberProp | BooleanProp | EnumProp | ComponentProp;
+/** Content an instance passes into the component. Placed with a box's `children: "{props.name}"`. */
+export interface SlotProp extends PropBase {
+  type: "slot";
+  /** Components the content's top-level nodes may be instances of. */
+  allowed?: ComponentRef[];
+  /** Shown when an instance doesn't set the slot. Its node ids belong to the component's file. Empty if absent. */
+  default?: Node[];
+}
+export type PropDefinition = StringProp | NumberProp | BooleanProp | EnumProp | ComponentProp | SlotProp;
 
-/** A prop value set on an instance: a literal, or a reference to a prop of the enclosing component. */
+/** A prop value a variant can set on an instance: a literal, or a reference to a prop of the enclosing component. */
 export type PropValue = string | number | boolean;
+/**
+ * A prop value set on an instance: a `PropValue`, or for a slot prop, an array of nodes. Slot content belongs to
+ * the file containing the instance: its ids are unique within that file, and names and assets resolve there.
+ */
+export type InstancePropValue = PropValue | Node[];
 
 // ---------- nodes ----------
 
@@ -178,7 +191,8 @@ export interface TextStyle {
 
 export interface BoxNode extends NodeBase, CommonStyle, BoxStyle {
   type: "box";
-  children?: Node[];
+  /** Child nodes, or in a component, `{props.name}` for a slot prop. */
+  children?: Node[] | PropRef;
 }
 
 export interface TextNode extends NodeBase, CommonStyle, TextStyle {
@@ -211,7 +225,7 @@ export interface InstanceNode extends NodeBase, CommonStyle {
   /** A component name, or `{props.name}` for a component prop (instance swap). */
   component: ComponentRef | PropRef;
   /** Values for props the component declares. */
-  props?: Record<string, PropValue>;
+  props?: Record<string, InstancePropValue>;
 }
 
 export type Node = BoxNode | TextNode | ImageNode | VectorNode | InstanceNode;
@@ -231,7 +245,8 @@ export interface NodePatch extends CommonStyle, BoxStyle, TextStyle {
 
 interface DesignFileBase {
   $schema?: string;
-  formatVersion?: "0.1";
+  /** Files that use slots must declare "0.2". A file without it is read as 0.1. */
+  formatVersion?: "0.1" | "0.2";
   /** The file's path without the folder and extension: `forms/button` lives at `components/forms/button.json`. */
   name: string;
   description?: string;

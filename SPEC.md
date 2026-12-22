@@ -1,4 +1,4 @@
-# framesrc 0.1
+# framesrc 0.2
 
 **Status: draft.** framesrc is pre-1.0: any 0.x release may change the format, as described in [Versioning](#11-versioning).
 
@@ -23,7 +23,7 @@ This document defines the format for people who build tools that read, write or 
 11. [Versioning](#11-versioning)
 12. [Conformance](#12-conformance)
 13. [Canonical formatting](#13-canonical-formatting)
-14. [Not in 0.1](#14-not-in-01)
+14. [Not in 0.2](#14-not-in-02)
 
 ## 1. Conventions
 
@@ -102,7 +102,7 @@ A design file is a JSON object ([schema](schema/design.schema.json)):
 | `kind` | yes | `"component"` or `"screen"` |
 | `name` | yes | See [§2.2](#22-names) |
 | `root` | yes | The root [node](#4-nodes) |
-| `formatVersion` | no | The framesrc version the file was written for, e.g. `"0.1"` ([§11](#11-versioning)) |
+| `formatVersion` | no | The framesrc version the file was written for, e.g. `"0.2"` ([§11](#11-versioning)) |
 | `$schema` | no | A URL or relative path to the JSON Schema, for editors that validate as you type |
 | `description` | no | What the design is and when to use it. Written for people and agents. |
 | `props` | components only | The component's inputs ([§8](#8-components-props-and-variants)) |
@@ -119,17 +119,17 @@ A design is a tree of nodes. There are five node types:
 
 | `type` | What it is | Children |
 |---|---|---|
-| `box` | A container: background, border and layout of its children | yes |
+| `box` | A container: background, border and layout of its children | yes: an array, or a [slot](#84-slots) |
 | `text` | A run of text in one style | no |
 | `image` | A raster image | no |
 | `vector` | An icon or shape | no |
-| `instance` | A use of a component | no (the component provides them) |
+| `instance` | A use of a component | no (the component provides them, and the instance can fill its [slots](#84-slots)) |
 
 ### 4.1 Properties of every node
 
 | Property | Meaning |
 |---|---|
-| `id` | Required. Matches `[a-z0-9][a-z0-9-]*`, unique within the file. |
+| `id` | Required. Matches `[a-z0-9][a-z0-9-]*`, unique within the file, including nodes in [slot content](#84-slots). |
 | `type` | Required. One of the five types. |
 | `name` | A readable label. Defaults to the `id`. |
 | `description` | Notes for people and agents. |
@@ -148,7 +148,7 @@ A design is a tree of nodes. There are five node types:
 | Property | Meaning |
 |---|---|
 | `layout` | How children are arranged ([§6.1](#61-layout)). Without it, children SHOULD be absolutely positioned ([§6.4](#64-absolute-position)). |
-| `children` | An array of nodes, drawn in order: later children paint over earlier ones. |
+| `children` | An array of nodes, drawn in order: later children paint over earlier ones. In a component, it MAY instead be a reference to a `slot` prop ([§8.4](#84-slots)). |
 | `fill` | A [paint](#54-paint) for the background. |
 | `border` | A [border](#55-border). |
 | `radius` | Corner radius: one dimension, or four in CSS order (top-left, top-right, bottom-right, bottom-left). |
@@ -184,7 +184,7 @@ To give parts of a text different styles, write `text` as an array of runs:
 - A run is a string, or an object with `text` (a string) and either or both of `style` and `color`.
 - The node's text is the runs' text joined in order.
 - A run is drawn with the node's `style` and `color`, except where the run sets its own. Each property a run sets replaces the node's value for that property **whole**: a run's `style` replaces the node's entire typography, not just the parts it mentions.
-- A run's text MUST be a literal. References aren't allowed in runs ([§14](#14-not-in-01)), so a run that is only a reference, such as `"{props.name}"`, is an error.
+- A run's text MUST be a literal. References aren't allowed in runs ([§14](#14-not-in-02)), so a run that is only a reference, such as `"{props.name}"`, is an error.
 - The array MUST have at least one run. Writers SHOULD use a plain string when every run would have the node's style, and SHOULD merge neighboring runs that have the same style.
 
 The node's other properties, including `textAlign` and `maxLines`, apply to the whole text.
@@ -220,7 +220,7 @@ Colors written into an SVG file other than `currentColor` are drawn as they are.
 | Property | Meaning |
 |---|---|
 | `component` | Required. A component name ([§2.4](#name-resolution)), or a reference to a `component` prop. |
-| `props` | Values for the component's props. |
+| `props` | Values for the component's props. A `slot` prop's value is an array of nodes ([§8.4](#84-slots)). |
 
 An instance MAY also set the sizing and position properties of [§4.1](#41-properties-of-every-node): `width`, `height`, the min and max limits, `position`, `gridColumn`, `gridRow`, `opacity` and `visible`. See [§9](#9-instances).
 
@@ -252,7 +252,7 @@ A paint is a color or a gradient:
 - `angle`: linear only. Degrees, as in CSS: 0 points up, 90 points right. Default 180 (top to bottom).
 - `stops`: two or more, each with a `color` and a `position` from 0 to 1.
 
-A radial gradient is centered in the node. How far it extends isn't defined in 0.1 ([§14](#14-not-in-01)).
+A radial gradient is centered in the node. How far it extends isn't defined yet ([§14](#14-not-in-02)).
 
 ### 5.5 Border
 
@@ -263,7 +263,7 @@ A radial gradient is centered in the node. How far it extends isn't defined in 0
 - `width`: one dimension, `[vertical, horizontal]`, or four in CSS order (top, right, bottom, left).
 - `color`: a color.
 - `style`: `solid` (default) or `dashed`.
-- `placement`: `inside` (default), `center` or `outside` the node's edge. A border doesn't change the node's size. Whether an inside border takes space from the node's children isn't defined in 0.1 ([§14](#14-not-in-01)).
+- `placement`: `inside` (default), `center` or `outside` the node's edge. A border doesn't change the node's size. Whether an inside border takes space from the node's children isn't defined yet ([§14](#14-not-in-02)).
 
 ### 5.6 Shadow
 
@@ -288,7 +288,7 @@ A box's `layout` arranges its children (other than absolutely positioned ones):
 | `rowGap` | Grid only: space between rows. |
 | `padding` | Space inside the box's edges: one dimension, `[vertical, horizontal]`, or four in CSS order. |
 | `align` | Row and column: alignment across the main axis, like CSS `align-items`: `start` (default), `center`, `end`, `stretch` or `baseline`. Grid: alignment of children in their cells, vertically. |
-| `justify` | Row and column: alignment along the main axis, like CSS `justify-content`: `start` (default), `center`, `end` or `space-between`. Not used by grids in 0.1. |
+| `justify` | Row and column: alignment along the main axis, like CSS `justify-content`: `start` (default), `center`, `end` or `space-between`. Not used by grids yet. |
 | `wrap` | Row and column: `true` lets children wrap onto more lines. Default `false`. |
 | `columns`, `rows` | Grid only: track sizes. Each is a number of pixels, `"auto"`, or a fraction such as `"1fr"`. |
 
@@ -323,7 +323,7 @@ An instance that doesn't set `width` (or `height`, or one of the limits) takes i
 "position": { "type": "absolute", "top": 8, "right": 8 }
 ```
 
-An absolutely positioned node doesn't take part in its parent's layout. It is placed by offsets from its parent's edges: `top`, `right`, `bottom` and `left`, each a dimension. With both `left` and `right` (or `top` and `bottom`), and no fixed size on that axis, it stretches between them. A node SHOULD set at least one offset on each axis: without one, its position on that axis isn't defined in 0.1. Use absolute position sparingly, for things like badges and overlays.
+An absolutely positioned node doesn't take part in its parent's layout. It is placed by offsets from its parent's edges: `top`, `right`, `bottom` and `left`, each a dimension. With both `left` and `right` (or `top` and `bottom`), and no fixed size on that axis, it stretches between them. A node SHOULD set at least one offset on each axis: without one, its position on that axis isn't defined yet. Use absolute position sparingly, for things like badges and overlays.
 
 ## 7. References
 
@@ -344,7 +344,7 @@ A token reference MUST resolve to a token of the type the property expects:
 | `lineHeight` | `number` |
 | everything else that takes a reference | `dimension` |
 
-A prop reference MUST refer to a prop whose type fits the value: a boolean prop for `visible`, a string prop for `text` and `src`, a `component` prop for an instance's `component`, and so on. References aren't allowed in the runs of a text ([§4.3.1](#431-runs)).
+A prop reference MUST refer to a prop whose type fits the value: a boolean prop for `visible`, a string prop for `text` and `src`, a `component` prop for an instance's `component`, a `slot` prop for a box's `children` or an instance's slot value ([§8.4](#84-slots)), and so on. References aren't allowed in the runs of a text ([§4.3.1](#431-runs)).
 
 ## 8. Components: props and variants
 
@@ -367,12 +367,13 @@ A prop reference MUST refer to a prop whose type fits the value: a boolean prop 
 | `boolean` | `true`, `false` | |
 | `enum` | one of `values` | `values` and `default` are required. |
 | `component` | component names ([§2.4](#name-resolution)) | Swaps the component an instance shows. `allowed` MAY list the components it can be. |
+| `slot` | arrays of nodes | Content the instance passes in ([§8.4](#84-slots)). `allowed` MAY list the components its top-level nodes can be instances of. |
 
-A prop SHOULD have a `default`, and every prop MAY have a `description`. Defaults MUST be valid values of the prop's type. An `enum` default MUST be one of its `values`.
+A prop SHOULD have a `default`, except a `slot`, whose default is empty when absent. Every prop MAY have a `description`. Defaults MUST be valid values of the prop's type. An `enum` default MUST be one of its `values`.
 
 ### 8.2 Using props
 
-A component uses its props through references: `"text": "{props.label}"`, `"visible": "{props.showIcon}"`, `"component": "{props.icon}"`. A prop SHOULD be used somewhere, through a reference or a variant key.
+A component uses its props through references: `"text": "{props.label}"`, `"visible": "{props.showIcon}"`, `"component": "{props.icon}"`, `"children": "{props.body}"`. A prop SHOULD be used somewhere, through a reference or a variant key.
 
 ### 8.3 Variants
 
@@ -386,11 +387,55 @@ A component uses its props through references: `"text": "{props.label}"`, `"visi
 ```
 
 - **Keys** are `prop=value` conditions, joined by `,`. All of them must hold for the patch to apply. Only `enum` and `boolean` props can be used, with the values written as text (`showIcon=true`).
-- **Patches** map node ids to properties for those nodes. They MAY set any property a node of that type accepts except `id`, `type`, `children` and `component`, so a variant can't change the tree's structure. A patch for an instance MAY set its `props`.
+- **Patches** map node ids to properties for those nodes. They MAY set any property a node of that type accepts except `id`, `type`, `children` and `component`, so a variant can't change the tree's structure. A patch for an instance MAY set its `props`, except `slot` props. Patches apply to the component's own tree: nodes in slot content, including a slot's `default`, can't be patched.
 
 To get the tree for a set of prop values, start from `root` and apply every patch whose condition holds, in the order the keys appear in the file. Each property in a patch replaces the node's value for that property **whole**: a patch that sets `border` replaces the entire border object, and nothing is merged. Later patches win.
 
 To show or hide parts of a component, bind `visible` to a boolean prop instead of using a variant.
+
+### 8.4 Slots
+
+A `slot` prop lets each instance supply nodes for part of a component, such as a card's body or a dialog's actions. The component declares the slot and places it in a box:
+
+```json
+"props": {
+  "title": { "type": "string", "default": "Card title" },
+  "body": {
+    "type": "slot",
+    "default": [{ "id": "body-placeholder", "type": "text", "text": "Card content", "style": "{type.body}" }]
+  },
+  "actions": { "type": "slot", "allowed": ["forms/button"] }
+}
+```
+
+```json
+{ "id": "body", "type": "box", "width": "fill", "layout": { "direction": "column", "gap": "{space.2}" }, "children": "{props.body}" }
+```
+
+An instance fills it with nodes:
+
+```json
+{
+  "id": "welcome",
+  "type": "instance",
+  "component": "layout/card",
+  "props": {
+    "title": "Welcome",
+    "body": [
+      { "id": "welcome-text", "type": "text", "text": "You're all set.", "style": "{type.body}" },
+      { "id": "welcome-start", "type": "instance", "component": "forms/button", "props": { "label": "Get started" } }
+    ]
+  }
+}
+```
+
+- **Placing.** A box receives a slot by setting `children` to a reference to a `slot` prop. It draws the slot's nodes as its children, and lays them out with its own `layout`, exactly as if they had been written there ([§6](#6-layout-and-sizing)). A box has either a slot or an array of children, not both: to put fixed nodes beside slot content, wrap the slot in a box of its own. Each slot prop MUST be placed at most once in the component's tree.
+- **Values.** A slot's value is an array of nodes, or a reference to a `slot` prop of the component that contains the instance, which passes that content through. `[]` is empty. A slot without a value or `default` is empty.
+- **Ownership.** Slot content belongs to the file that wrote it: a `default` to the component's file, and an instance's value to the file that contains the instance. Its node `id`s MUST be unique within that file, together with all the file's other nodes. Component names and asset paths in it resolve against that file's project ([§2.4](#name-resolution)). Prop references in it refer to the props of the component that file defines, so a screen's slot content can't contain them.
+- **Allowed.** If the prop has `allowed`, every top-level node of its value, and of its `default`, MUST be an instance of one of those components. Nodes further down aren't restricted.
+- **Names.** Slot names have no special meaning. A slot named `children` is an ordinary slot.
+
+Slot content is a prop value, so it doesn't break the rule that instances set only declared props ([§9](#9-instances)): the component decides where content can go, and an instance still can't change any other node inside it.
 
 ## 9. Instances
 
@@ -399,13 +444,14 @@ An instance shows its component with the instance's prop values:
 - Each value in `props` MUST be for a prop the component declares, and MUST be a valid value for it.
 - A prop the instance doesn't set takes the component's `default`.
 - A value MAY be a reference to a prop of the component that contains the instance, which passes that value through.
+- A value for a `slot` prop is an array of nodes that belong to the file containing the instance ([§8.4](#84-slots)).
 - For a `component` prop with `allowed`, the value MUST be one of the allowed components. Names on both sides resolve against their own files' projects ([§2.4](#name-resolution)).
 
 **Instances set only declared props.** There is no way to change a node inside an instance directly. Every way a component can vary is part of its declared props. Tools MUST NOT write per-instance changes to nodes inside a component. An editor that allows such changes MUST NOT save them silently ([§12.4](#124-editors)).
 
 An instance's own `width`, `height`, limits, `position`, grid spans, `opacity` and `visible` apply to the component's root in that place. Other root properties come from the component ([§6.3](#63-instances)).
 
-Components MUST NOT contain instances of themselves, directly or through other components.
+Components MUST NOT contain instances of themselves, directly, through other components, or through slot content, including slot defaults.
 
 ## 10. Extensions
 
@@ -419,9 +465,9 @@ For example, the framesrc Figma plugin records published component keys under `c
 
 ## 11. Versioning
 
-This document is framesrc **0.1**. A file declares the version it was written for in `formatVersion`. A file without it is read as 0.1.
+This document is framesrc **0.2**. A file declares the version it was written for in `formatVersion`. A file without it is read as 0.1. A file that uses a feature added after 0.1, such as [slots](#84-slots), MUST declare `"formatVersion": "0.2"`. Every 0.1 file is also a valid 0.2 file with the same meaning.
 
-**Before 1.0:** any 0.x release MAY change the format in incompatible ways. Each release lists its changes, and how to update files, in a changelog. Tools:
+**Before 1.0:** any 0.x release MAY change the format in incompatible ways. Each release lists its changes, and how to update files, in the [changelog](CHANGELOG.md). Tools:
 
 - MUST reject, or open read-only, a file whose `formatVersion` they don't support;
 - MUST NOT write a file with a `formatVersion` they don't support, since they could drop or misread its contents.
@@ -444,14 +490,16 @@ A validator MUST report as errors:
 
 - a file that fails the schema;
 - a `name` that doesn't match the file's path ([§2.2](#22-names)), and duplicate names;
-- duplicate node `id`s within a file;
+- duplicate node `id`s within a file, counting slot content ([§8.4](#84-slots));
 - token or prop references that don't resolve, or tokens of the wrong type ([§7](#7-references));
 - references in the runs of a text ([§4.3.1](#431-runs));
 - token aliases that don't resolve, and tokens defined more than once ([§2.3](#23-tokens));
 - `enum` defaults not in `values`;
-- variant keys that use unknown props, values outside an `enum`, or props that aren't `enum` or `boolean`; patches for ids that don't exist; and patch properties that don't apply to the node's type ([§8.3](#83-variants));
+- variant keys that use unknown props, values outside an `enum`, or props that aren't `enum` or `boolean`; patches for ids that aren't in the component's own tree; patch properties that don't apply to the node's type; and patches that set an instance's `slot` props ([§8.3](#83-variants));
 - instances of components that don't exist, of screens, or with props that aren't declared or values that aren't valid ([§9](#9-instances));
-- components that contain themselves;
+- slot problems: `children` that refers to anything but a `slot` prop, a slot placed more than once, slot values and defaults that aren't arrays of valid nodes or references to a `slot` prop, and top-level nodes that `allowed` doesn't permit ([§8.4](#84-slots));
+- components that contain themselves, including through slot content;
+- files that use a feature added after 0.1 without declaring `"formatVersion": "0.2"` ([§11](#11-versioning));
 - asset files that don't exist;
 - library problems: unknown aliases, missing library folders, and cycles ([§2.4](#24-libraries)).
 
@@ -489,16 +537,15 @@ So that every tool produces the same bytes for the same content, and diffs stay 
 
 The reference formatter is [`lib/format-json.mjs`](lib/format-json.mjs); `framesrc format` runs it.
 
-## 14. Not in 0.1
+## 14. Not in 0.2
 
 These are known gaps. Proposals are welcome.
 
-- **Slots:** passing child nodes into a component, such as a card's body. Today this needs a `component` prop.
 - **Interaction states** such as hover, pressed and focus. For now, use an enum prop (`state=hover`).
 - **Responsive layouts.** For now, use one screen file per breakpoint (`screens/team.json`, `screens/team-mobile.json`).
 - **Themes and modes.** These belong to DTCG (its resolver module and multiple token files). Design files only reference semantic tokens, so they shouldn't need changes.
 - **References inside rich text**, such as `["Signed in as ", "{props.name}"]`. For now, pass the whole sentence as one string prop. That also works better for translation, since word order differs between languages. Allowing it later wouldn't break existing files.
-- **Layout of a box's children without `layout`** that aren't absolutely positioned. 0.1 doesn't define where they go.
+- **Layout of a box's children without `layout`** that aren't absolutely positioned. This version doesn't define where they go.
 - **Borders and layout:** whether an inside border takes space from a box's children. CSS borders do; Figma strokes don't by default. The reference renderer and the Figma plugin differ today.
 - **Radial gradient extent:** whether a radial gradient reaches the node's edges or its corners. The reference renderer and the Figma plugin differ today.
 - **Absolute position without offsets** on an axis.

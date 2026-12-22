@@ -2,7 +2,7 @@
 
 framesrc is a file format for UI designs that live in your repo, next to the code they describe. Design tokens, components and screens are plain JSON files, so they're easy to review in a pull request, easy for agents to read and write, and easy for any tool to build on. Visual editors, like Figma through the included plugin, edit the files. **The files are the source of truth, and an editor is a view of them.**
 
-The format is defined in **[SPEC.md](SPEC.md)** (version 0.1, draft). To work with framesrc files, start with the **[agent guide](docs/agent-guide.md)**: the workflow and a compact reference, written for AI agents and useful for anyone. [docs/implementing.md](docs/implementing.md) covers building UI code from designs.
+The format is defined in **[SPEC.md](SPEC.md)** (version 0.2, draft). To work with framesrc files, start with the **[agent guide](docs/agent-guide.md)**: the workflow and a compact reference, written for AI agents and useful for anyone. [docs/implementing.md](docs/implementing.md) covers building UI code from designs.
 
 ## What it looks like
 
@@ -87,11 +87,11 @@ for (const e of errors) console.log(`${e.file}: ${e.message}`);
 
 The package includes the [agent guide](docs/agent-guide.md), at `node_modules/framesrc/docs/agent-guide.md` once installed and at https://framesrc.dev/docs/agent-guide.md. Point your agent at it, for example from your project's `AGENTS.md` or `CLAUDE.md`. For Claude, [`skills/framesrc/`](skills/framesrc/) is a skill that does this for you: copy it into `.claude/skills/` in your project or home folder.
 
-The JSON Schemas are published at `https://framesrc.dev/schema/0.1/` and included in the package (`framesrc/schema/design.schema.json`). Point a file's `$schema` at `https://framesrc.dev/schema/0.1/design.schema.json` to get validation in your editor.
+The JSON Schemas are published at `https://framesrc.dev/schema/0.2/` and included in the package (`framesrc/schema/design.schema.json`). Point a file's `$schema` at `https://framesrc.dev/schema/0.2/design.schema.json` to get validation in your editor. The 0.1 schemas stay at `https://framesrc.dev/schema/0.1/`.
 
 ## Status
 
-framesrc is at 0.1. Until 1.0, any release may change the format; [SPEC.md §11](SPEC.md#11-versioning) describes the versioning rules, including what 1.0 will promise. Known gaps, such as slots, interaction states and responsive layouts, are listed in [SPEC.md §14](SPEC.md#14-not-in-01).
+framesrc is at 0.2. Until 1.0, any release may change the format; [SPEC.md §11](SPEC.md#11-versioning) describes the versioning rules, including what 1.0 will promise. Known gaps, such as interaction states and responsive layouts, are listed in [SPEC.md §14](SPEC.md#14-not-in-02). Changes between versions are in the [changelog](CHANGELOG.md).
 
 ## License
 

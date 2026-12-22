@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://framesrc.dev/schema/0.1/design.schema.json",
+  "$id": "https://framesrc.dev/schema/0.2/design.schema.json",
   "title": "framesrc design file (component or screen)",
   "description": "One component or one screen per file. Tokens live in separate DTCG (2025.10) files and are referenced with {group.token}. Props are referenced with {props.name}; the 'props' namespace is reserved and must not be used as a top-level token group.",
   "type": "object",
   "required": ["kind", "name", "root"],
   "properties": {
     "$schema": { "type": "string" },
-    "formatVersion": { "const": "0.1" },
+    "formatVersion": { "description": "Files that use slots must declare 0.2. A file without it is read as 0.1.", "enum": ["0.1", "0.2"] },
     "kind": { "enum": ["component", "screen"] },
     "name": {
       "description": "Readable slash path, e.g. 'forms/button'. Should match the file path.",
@@ -216,9 +216,9 @@
       "type": "object",
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["string", "number", "boolean", "enum", "component"] },
+        "type": { "enum": ["string", "number", "boolean", "enum", "component", "slot"] },
         "values": { "description": "enum only", "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true },
-        "allowed": { "description": "component only: component names allowed for instance swap.", "type": "array", "items": { "$ref": "#/$defs/componentRef" } },
+        "allowed": { "description": "component: components an instance may swap in. slot: components the top-level nodes of the content may be instances of.", "type": "array", "items": { "$ref": "#/$defs/componentRef" } },
         "default": {},
         "description": { "type": "string" }
       },
@@ -228,8 +228,15 @@
         { "if": { "properties": { "type": { "const": "string" } } }, "then": { "properties": { "default": { "type": "string" } } } },
         { "if": { "properties": { "type": { "const": "number" } } }, "then": { "properties": { "default": { "type": "number" } } } },
         { "if": { "properties": { "type": { "const": "boolean" } } }, "then": { "properties": { "default": { "type": "boolean" } } } },
-        { "if": { "properties": { "type": { "const": "component" } } }, "then": { "properties": { "default": { "$ref": "#/$defs/componentRef" } } } }
+        { "if": { "properties": { "type": { "const": "component" } } }, "then": { "properties": { "default": { "$ref": "#/$defs/componentRef" } } } },
+        { "if": { "properties": { "type": { "const": "slot" } } }, "then": { "properties": { "default": { "$ref": "#/$defs/slotContent" } } } }
       ]
+    },
+
+    "slotContent": {
+      "description": "Nodes for a slot. They belong to the file that wrote them: ids are unique within it, and names, assets and {props.x} resolve there.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/node" }
     },
 
     "textRun": {
@@ -311,7 +318,10 @@
         "props": {
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/identifier" },
-          "additionalProperties": { "type": ["string", "number", "boolean"] }
+          "additionalProperties": {
+            "description": "A literal, {props.x} to pass a prop through, or an array of nodes for a slot prop.",
+            "anyOf": [{ "type": ["string", "number", "boolean"] }, { "$ref": "#/$defs/slotContent" }]
+          }
         }
       }
     },
@@ -326,7 +336,10 @@
       ],
       "properties": {
         "type": { "const": "box" },
-        "children": { "type": "array", "items": { "$ref": "#/$defs/node" } }
+        "children": {
+          "description": "Child nodes, or in a component, {props.x} for a slot prop.",
+          "oneOf": [{ "type": "array", "items": { "$ref": "#/$defs/node" } }, { "$ref": "#/$defs/propRef" }]
+        }
       },
       "unevaluatedProperties": false
     },
@@ -397,7 +410,16 @@
         { "$ref": "#/$defs/boxStyleProps" },
         { "$ref": "#/$defs/textStyleProps" },
         { "$ref": "#/$defs/mediaStyleProps" },
-        { "properties": { "props": { "$ref": "#/$defs/instanceProps/properties/props" } } }
+        {
+          "properties": {
+            "props": {
+              "description": "Instance props. Slot content can't be set in a variant.",
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/identifier" },
+              "additionalProperties": { "type": ["string", "number", "boolean"] }
+            }
+          }
+        }
       ],
       "unevaluatedProperties": false
     }

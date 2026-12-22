@@ -39,6 +39,7 @@
     "types/",
     "docs/",
     "SPEC.md",
+    "CHANGELOG.md",
     "LICENSE-SPEC"
   ],
   "engines": {

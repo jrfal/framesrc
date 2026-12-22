@@ -1,0 +1,405 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://framesrc.dev/schema/0.1/design.schema.json",
+  "title": "framesrc design file (component or screen)",
+  "description": "One component or one screen per file. Tokens live in separate DTCG (2025.10) files and are referenced with {group.token}. Props are referenced with {props.name}; the 'props' namespace is reserved and must not be used as a top-level token group.",
+  "type": "object",
+  "required": ["kind", "name", "root"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "formatVersion": { "const": "0.1" },
+    "kind": { "enum": ["component", "screen"] },
+    "name": {
+      "description": "Readable slash path, e.g. 'forms/button'. Should match the file path.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$"
+    },
+    "description": { "type": "string" },
+    "props": {
+      "description": "Component inputs. Screens should not declare props.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/identifier" },
+      "additionalProperties": { "$ref": "#/$defs/propDefinition" }
+    },
+    "root": { "$ref": "#/$defs/node" },
+    "variants": {
+      "description": "Patches applied on top of the base tree when prop values match. Key: 'prop=value' or 'a=x,b=y' (all must match). Value: node id -> partial style properties. Later keys win when several match.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-zA-Z][a-zA-Z0-9]*=[^,=]+(,[a-zA-Z][a-zA-Z0-9]*=[^,=]+)*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": { "$ref": "#/$defs/nodeId" },
+        "additionalProperties": { "$ref": "#/$defs/nodePatch" }
+      }
+    },
+    "$extensions": { "$ref": "#/$defs/extensions" }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "screen" } } },
+      "then": { "not": { "anyOf": [{ "required": ["props"] }, { "required": ["variants"] }] } }
+    }
+  ],
+
+  "$defs": {
+    "identifier": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9]*$" },
+    "nodeId": {
+      "description": "Stable id, unique within the file. Editors must preserve it; never derive it from a tool's internal ids.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "ref": {
+      "description": "Token reference {group.token} (DTCG alias syntax) or prop reference {props.name}.",
+      "type": "string",
+      "pattern": "^\\{[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*\\}$"
+    },
+    "propRef": { "type": "string", "pattern": "^\\{props\\.[a-zA-Z][a-zA-Z0-9]*\\}$" },
+    "componentRef": {
+      "description": "A component name, e.g. 'forms/button', or one from a library declared in framesrc.config.json, e.g. 'ds:forms/button'.",
+      "type": "string",
+      "pattern": "^([a-z0-9][a-z0-9-]*:)?[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$"
+    },
+    "extensions": {
+      "description": "Tool-specific data, namespaced with reverse-domain keys (e.g. 'com.figma'). Tools must preserve keys they don't understand.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$" }
+    },
+
+    "color": {
+      "oneOf": [
+        { "$ref": "#/$defs/ref" },
+        { "type": "string", "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" }
+      ]
+    },
+    "dimension": {
+      "description": "Pixels as a number, or a token reference.",
+      "oneOf": [{ "type": "number" }, { "$ref": "#/$defs/ref" }]
+    },
+    "size": {
+      "description": "hug = shrink to content, fill = take available space in parent layout, number/token = fixed.",
+      "oneOf": [{ "enum": ["hug", "fill"] }, { "$ref": "#/$defs/dimension" }]
+    },
+    "spacing": {
+      "description": "All sides, [vertical, horizontal], or [top, right, bottom, left] (CSS order).",
+      "oneOf": [
+        { "$ref": "#/$defs/dimension" },
+        { "type": "array", "items": { "$ref": "#/$defs/dimension" }, "minItems": 2, "maxItems": 2 },
+        { "type": "array", "items": { "$ref": "#/$defs/dimension" }, "minItems": 4, "maxItems": 4 }
+      ]
+    },
+    "radius": {
+      "description": "All corners, or [top-left, top-right, bottom-right, bottom-left] (CSS order).",
+      "oneOf": [
+        { "$ref": "#/$defs/dimension" },
+        { "type": "array", "items": { "$ref": "#/$defs/dimension" }, "minItems": 4, "maxItems": 4 }
+      ]
+    },
+    "paint": {
+      "oneOf": [
+        { "$ref": "#/$defs/color" },
+        {
+          "type": "object",
+          "required": ["type", "stops"],
+          "properties": {
+            "type": { "enum": ["linear-gradient", "radial-gradient"] },
+            "angle": { "description": "Degrees, CSS convention (0 = to top). Linear only.", "type": "number" },
+            "stops": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "object",
+                "required": ["color", "position"],
+                "properties": {
+                  "color": { "$ref": "#/$defs/color" },
+                  "position": { "type": "number", "minimum": 0, "maximum": 1 }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "border": {
+      "type": "object",
+      "required": ["width", "color"],
+      "properties": {
+        "width": { "$ref": "#/$defs/spacing" },
+        "color": { "$ref": "#/$defs/color" },
+        "style": { "enum": ["solid", "dashed"], "default": "solid" },
+        "placement": { "enum": ["inside", "center", "outside"], "default": "inside" }
+      },
+      "additionalProperties": false
+    },
+    "shadow": {
+      "description": "A DTCG shadow token reference, or inline shadows.",
+      "oneOf": [
+        { "$ref": "#/$defs/ref" },
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["color", "offsetX", "offsetY", "blur"],
+            "properties": {
+              "color": { "$ref": "#/$defs/color" },
+              "offsetX": { "$ref": "#/$defs/dimension" },
+              "offsetY": { "$ref": "#/$defs/dimension" },
+              "blur": { "$ref": "#/$defs/dimension" },
+              "spread": { "$ref": "#/$defs/dimension" },
+              "inset": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        }
+      ]
+    },
+    "typography": {
+      "description": "A DTCG typography token reference, or inline values.",
+      "oneOf": [
+        { "$ref": "#/$defs/ref" },
+        {
+          "type": "object",
+          "properties": {
+            "fontFamily": { "oneOf": [{ "type": "string" }, { "$ref": "#/$defs/ref" }] },
+            "fontSize": { "$ref": "#/$defs/dimension" },
+            "fontWeight": { "oneOf": [{ "type": "number", "minimum": 1, "maximum": 1000 }, { "$ref": "#/$defs/ref" }] },
+            "lineHeight": { "description": "Multiplier of font size (DTCG convention).", "oneOf": [{ "type": "number" }, { "$ref": "#/$defs/ref" }] },
+            "letterSpacing": { "$ref": "#/$defs/dimension" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "layout": {
+      "description": "Flexbox-style layout for a box's children. Omit for a plain container where children use absolute position.",
+      "type": "object",
+      "properties": {
+        "direction": { "enum": ["row", "column", "grid"] },
+        "gap": { "$ref": "#/$defs/dimension" },
+        "padding": { "$ref": "#/$defs/spacing" },
+        "align": { "description": "Cross axis (CSS align-items).", "enum": ["start", "center", "end", "stretch", "baseline"] },
+        "justify": { "description": "Main axis (CSS justify-content).", "enum": ["start", "center", "end", "space-between"] },
+        "wrap": { "type": "boolean" },
+        "columns": {
+          "description": "Grid only. Track sizes: px number, 'auto', or 'Nfr'.",
+          "type": "array",
+          "items": { "oneOf": [{ "type": "number" }, { "type": "string", "pattern": "^(auto|[0-9]+(\\.[0-9]+)?fr)$" }] }
+        },
+        "rows": {
+          "description": "Grid only. Same as columns.",
+          "type": "array",
+          "items": { "oneOf": [{ "type": "number" }, { "type": "string", "pattern": "^(auto|[0-9]+(\\.[0-9]+)?fr)$" }] }
+        },
+        "rowGap": { "$ref": "#/$defs/dimension" }
+      },
+      "additionalProperties": false
+    },
+    "position": {
+      "description": "Take the node out of its parent's layout. Use sparingly (badges, overlays).",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "absolute" },
+        "top": { "$ref": "#/$defs/dimension" },
+        "right": { "$ref": "#/$defs/dimension" },
+        "bottom": { "$ref": "#/$defs/dimension" },
+        "left": { "$ref": "#/$defs/dimension" }
+      },
+      "additionalProperties": false
+    },
+
+    "propDefinition": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["string", "number", "boolean", "enum", "component"] },
+        "values": { "description": "enum only", "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true },
+        "allowed": { "description": "component only: component names allowed for instance swap.", "type": "array", "items": { "$ref": "#/$defs/componentRef" } },
+        "default": {},
+        "description": { "type": "string" }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "enum" } } }, "then": { "required": ["values", "default"] } },
+        { "if": { "properties": { "type": { "const": "string" } } }, "then": { "properties": { "default": { "type": "string" } } } },
+        { "if": { "properties": { "type": { "const": "number" } } }, "then": { "properties": { "default": { "type": "number" } } } },
+        { "if": { "properties": { "type": { "const": "boolean" } } }, "then": { "properties": { "default": { "type": "boolean" } } } },
+        { "if": { "properties": { "type": { "const": "component" } } }, "then": { "properties": { "default": { "$ref": "#/$defs/componentRef" } } } }
+      ]
+    },
+
+    "textRun": {
+      "description": "A part of a text: a literal string, or literal text with its own style and/or color.",
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "required": ["text"],
+          "anyOf": [{ "required": ["style"] }, { "required": ["color"] }],
+          "properties": {
+            "text": { "type": "string" },
+            "style": { "$ref": "#/$defs/typography" },
+            "color": { "$ref": "#/$defs/color" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+
+    "identityProps": {
+      "properties": {
+        "id": { "$ref": "#/$defs/nodeId" },
+        "name": { "description": "Human/agent-readable label.", "type": "string" },
+        "description": { "type": "string" },
+        "$extensions": { "$ref": "#/$defs/extensions" }
+      }
+    },
+    "commonStyleProps": {
+      "properties": {
+        "visible": { "oneOf": [{ "type": "boolean" }, { "$ref": "#/$defs/propRef" }] },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "width": { "$ref": "#/$defs/size" },
+        "height": { "$ref": "#/$defs/size" },
+        "minWidth": { "$ref": "#/$defs/dimension" },
+        "maxWidth": { "$ref": "#/$defs/dimension" },
+        "minHeight": { "$ref": "#/$defs/dimension" },
+        "maxHeight": { "$ref": "#/$defs/dimension" },
+        "position": { "$ref": "#/$defs/position" },
+        "gridColumn": { "description": "Grid child: span, e.g. 2.", "type": "integer", "minimum": 1 },
+        "gridRow": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "boxStyleProps": {
+      "properties": {
+        "layout": { "$ref": "#/$defs/layout" },
+        "fill": { "$ref": "#/$defs/paint" },
+        "border": { "$ref": "#/$defs/border" },
+        "radius": { "$ref": "#/$defs/radius" },
+        "shadow": { "$ref": "#/$defs/shadow" },
+        "clip": { "type": "boolean" }
+      }
+    },
+    "textStyleProps": {
+      "properties": {
+        "text": {
+          "description": "Literal text, {props.name}, or an array of runs: parts of the text with their own style or color. A run's text can't be a reference; its style and color can be token references.",
+          "oneOf": [{ "type": "string" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/textRun" } }]
+        },
+        "style": { "$ref": "#/$defs/typography" },
+        "color": { "$ref": "#/$defs/color" },
+        "textAlign": { "enum": ["start", "center", "end"] },
+        "maxLines": { "description": "Truncate with ellipsis after this many lines.", "type": "integer", "minimum": 1 }
+      }
+    },
+    "mediaStyleProps": {
+      "properties": {
+        "src": { "description": "Repo-relative path to an asset file (image or .svg).", "oneOf": [{ "type": "string", "pattern": "^[^{].*" }, { "$ref": "#/$defs/propRef" }] },
+        "alt": { "type": "string" },
+        "fit": { "description": "image only", "enum": ["cover", "contain", "fill"] },
+        "path": { "description": "vector only: inline SVG path data, used instead of src.", "type": "string" },
+        "stroke": { "$ref": "#/$defs/color" },
+        "strokeWidth": { "$ref": "#/$defs/dimension" }
+      }
+    },
+    "instanceProps": {
+      "properties": {
+        "component": { "description": "Component name, e.g. 'forms/button' or 'ds:forms/button' from a library, or {props.x} for a swap prop.", "anyOf": [{ "$ref": "#/$defs/componentRef" }, { "$ref": "#/$defs/propRef" }] },
+        "props": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/identifier" },
+          "additionalProperties": { "type": ["string", "number", "boolean"] }
+        }
+      }
+    },
+
+    "box": {
+      "type": "object",
+      "required": ["id", "type"],
+      "allOf": [
+        { "$ref": "#/$defs/identityProps" },
+        { "$ref": "#/$defs/commonStyleProps" },
+        { "$ref": "#/$defs/boxStyleProps" }
+      ],
+      "properties": {
+        "type": { "const": "box" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/node" } }
+      },
+      "unevaluatedProperties": false
+    },
+    "text": {
+      "type": "object",
+      "required": ["id", "type", "text"],
+      "allOf": [
+        { "$ref": "#/$defs/identityProps" },
+        { "$ref": "#/$defs/commonStyleProps" },
+        { "$ref": "#/$defs/textStyleProps" }
+      ],
+      "properties": { "type": { "const": "text" } },
+      "unevaluatedProperties": false
+    },
+    "image": {
+      "type": "object",
+      "required": ["id", "type", "src"],
+      "allOf": [
+        { "$ref": "#/$defs/identityProps" },
+        { "$ref": "#/$defs/commonStyleProps" },
+        { "$ref": "#/$defs/boxStyleProps" },
+        { "$ref": "#/$defs/mediaStyleProps" }
+      ],
+      "properties": { "type": { "const": "image" }, "path": false, "stroke": false, "strokeWidth": false, "layout": false },
+      "unevaluatedProperties": false
+    },
+    "vector": {
+      "type": "object",
+      "required": ["id", "type"],
+      "oneOf": [{ "required": ["src"] }, { "required": ["path"] }],
+      "allOf": [
+        { "$ref": "#/$defs/identityProps" },
+        { "$ref": "#/$defs/commonStyleProps" },
+        { "$ref": "#/$defs/mediaStyleProps" },
+        { "properties": { "fill": { "$ref": "#/$defs/color" } } }
+      ],
+      "properties": { "type": { "const": "vector" }, "fit": false },
+      "unevaluatedProperties": false
+    },
+    "instance": {
+      "type": "object",
+      "required": ["id", "type", "component"],
+      "allOf": [
+        { "$ref": "#/$defs/identityProps" },
+        { "$ref": "#/$defs/commonStyleProps" },
+        { "$ref": "#/$defs/instanceProps" }
+      ],
+      "properties": { "type": { "const": "instance" } },
+      "unevaluatedProperties": false
+    },
+    "node": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "type": { "enum": ["box", "text", "image", "vector", "instance"] } },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "box" } } }, "then": { "$ref": "#/$defs/box" } },
+        { "if": { "properties": { "type": { "const": "text" } } }, "then": { "$ref": "#/$defs/text" } },
+        { "if": { "properties": { "type": { "const": "image" } } }, "then": { "$ref": "#/$defs/image" } },
+        { "if": { "properties": { "type": { "const": "vector" } } }, "then": { "$ref": "#/$defs/vector" } },
+        { "if": { "properties": { "type": { "const": "instance" } } }, "then": { "$ref": "#/$defs/instance" } }
+      ]
+    },
+    "nodePatch": {
+      "description": "Partial style properties for a variant. Structure (id, type, children, component) can't change in a variant.",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/commonStyleProps" },
+        { "$ref": "#/$defs/boxStyleProps" },
+        { "$ref": "#/$defs/textStyleProps" },
+        { "$ref": "#/$defs/mediaStyleProps" },
+        { "properties": { "props": { "$ref": "#/$defs/instanceProps/properties/props" } } }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

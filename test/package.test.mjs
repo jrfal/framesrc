@@ -36,7 +36,7 @@ check(html.includes(`src="../example/assets/images/avatar-placeholder.png"`), "r
 check(framesrc.render(app, { outDir: tmp }).includes(`src="example/assets/images/avatar-placeholder.png"`), "render() makes asset paths relative to outDir");
 check(!existsSync(join(app, "render.html")), "render() doesn't write a file");
 
-check(framesrc.designSchema.$id === "https://framesrc.dev/schema/0.1/design.schema.json" && framesrc.configSchema.$id.endsWith("/config.schema.json"), "the schemas are exported");
+check(framesrc.designSchema.$id === "https://framesrc.dev/schema/0.2/design.schema.json" && framesrc.configSchema.$id.endsWith("/config.schema.json"), "the schemas are exported");
 check(typeof framesrc.formatJson === "function" && typeof framesrc.loadProjects === "function" && typeof framesrc.resolveName === "function", "formatJson, loadProjects and resolveName are exported");
 const exports = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")).exports;
 check(exports["./schema/*"] === "./schema/*", "package.json exports the schema files");
