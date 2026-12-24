@@ -3,7 +3,7 @@
 
 import type { DesignFile, DNode, PropDef, ProjectBundle, FileChanges, Dim } from "./format";
 import { NODE_KEY_ORDER, DEFAULTS, LAYOUT_DEFAULTS, BORDER_DEFAULTS, childList } from "./format";
-import { getData, setData, toHex, deepEqual, clone, slug, round2, styleNameToWeight, figmaNameToToken, slotFrames, slotNameOf } from "./util";
+import { getData, setData, toHex, deepEqual, clone, slug, round2, styleNameToWeight, figmaNameToToken, slotFrames, slotNameOf, slotKeysOf, slotKeyOf, instanceSlotFrames } from "./util";
 import { exportTokens } from "./tokens";
 import { Log } from "./log";
 import { allDesigns, figmaKeyOf } from "./libraries";
@@ -344,14 +344,15 @@ async function deriveInstance(i: InstanceNode, d: Obj, ctx?: ExportCtx) {
     else props[base] = p.value;
   }
   // slot content (SPEC.md §8.4) belongs to the design being exported, so it's exported like its own layers.
-  // Only on push (ctx): a slot that still shows the component's default content isn't set.
+  // Only on push (ctx): a slot that still shows the component's default content isn't set. A slot frame bound
+  // to another property than its component's is passed on from the component being exported: "{props.x}".
   const filled = new Set<SceneNode>();
   if (ctx) {
-    const frames = slotFrames(i), mainFrames = slotFrames(main);
-    for (const [key, def] of Object.entries(defs)) {
-      if (def.type !== "SLOT") continue;
-      const base = key.split("#")[0], frame = frames.get(base);
-      if (!frame || showsDefault(frame, mainFrames.get(base))) continue;
+    const own = slotKeysOf(owner);
+    for (const [base, { frame, main: source }] of instanceSlotFrames(i, main)) {
+      const bound = slotKeyOf(frame);
+      if (bound && !own.has(bound)) { props[base] = `{props.${bound.split("#")[0]}}`; filled.add(frame); continue; }
+      if (showsDefault(frame, source)) continue;
       const kids: DNode[] = [];
       for (const c of frame.children) kids.push(await exportTree(c, ctx));
       props[base] = kids;
@@ -363,9 +364,10 @@ async function deriveInstance(i: InstanceNode, d: Obj, ctx?: ExportCtx) {
 }
 // An instance's slot frame still shows its component's default content when its children are the instance's
 // copies of the main slot frame's children (Figma gives a copy the id "I<instance>;...;<source id>").
-function showsDefault(frame: FrameNode, main: FrameNode | undefined): boolean {
-  const mine = frame.children, theirs = main?.children ?? [];
-  return mine.length === theirs.length && mine.every((c, j) => c.id.startsWith("I") && c.id.endsWith(`;${theirs[j].id}`));
+function showsDefault(frame: FrameNode, main: FrameNode): boolean {
+  const mine = frame.children, theirs = main.children;
+  const copies = (c: SceneNode, t: SceneNode) => c.id.startsWith("I") && (c.id.endsWith(`;${t.id}`) || c.id.endsWith(`;${t.id.replace(/^I/, "")}`));
+  return mine.length === theirs.length && mine.every((c, j) => copies(c, theirs[j]));
 }
 
 // Fields that don't change what a design looks like, or that Figma recomputes on its own.
@@ -681,7 +683,8 @@ async function exportDesign(top: SceneNode, original: DesignFile | undefined, ct
       if (Object.keys(variants).length) out.variants = sortLike(variants, original?.variants);
     } else out.root = await exportTree(comp, ctx, true);
     // a slot's default is the content of its frame in the (default variant of the) component
-    const frames = slotFrames(base, { unbound: true });
+    // (including a slot this component passes on to an instance inside it)
+    const frames = slotFrames(base, slotKeysOf(comp), { unbound: true });
     for (const [k, p] of Object.entries(props)) {
       if ((p as PropDef).type !== "slot") continue;
       const kids: DNode[] = [];

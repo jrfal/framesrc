@@ -117,7 +117,8 @@ class Component extends Frame {
     if (this.parent?.type !== "COMPONENT_SET") return null;
     return Object.fromEntries(this.name.split(",").map((p) => p.trim().split("=")));
   }
-  addComponentProperty(name, type, def, opts = {}) { const k = `${name}#${++this._n}:0`; this._defs[k] = { type, defaultValue: def, ...opts }; return k; }
+  addComponentProperty(name, type, def, opts = {}) { const k = `${name}#${newId()}`; // unique in the file, like Figma's
+    this._defs[k] = { type, defaultValue: def, ...opts }; return k; }
   editComponentProperty(k, v) { Object.assign(this._defs[k], v); return k; }
   deleteComponentProperty(k) { delete this._defs[k]; }
   createInstance() { const i = new Instance(this); return i; }
@@ -137,7 +138,8 @@ class ComponentSet extends Frame {
     for (const [k, opts] of variantKeys) out[k] = { type: "VARIANT", defaultValue: def[k], variantOptions: opts };
     return out;
   }
-  addComponentProperty(name, type, def, opts = {}) { const k = `${name}#${++this._n}:0`; this._defs[k] = { type, defaultValue: def, ...opts }; return k; }
+  addComponentProperty(name, type, def, opts = {}) { const k = `${name}#${newId()}`; // unique in the file, like Figma's
+    this._defs[k] = { type, defaultValue: def, ...opts }; return k; }
   editComponentProperty(k, v) { Object.assign(this._defs[k], v); return k; }
   deleteComponentProperty(k) { delete this._defs[k]; }
 }

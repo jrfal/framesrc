@@ -5,7 +5,7 @@
 
 import type { DesignFile, DNode, ProjectBundle, Dim, Paint, PropDef, Spacing, Radius, TextRun } from "./format";
 import { childList } from "./format";
-import { getData, setData, isRef, refPath, isPropRef, propName, dtcgColorToRGBA, dtcgDimToPx, parseHex, clone, slotFrames } from "./util";
+import { getData, setData, isRef, refPath, isPropRef, propName, dtcgColorToRGBA, dtcgDimToPx, parseHex, clone, instanceSlotFrames } from "./util";
 import { importTokens, TokenIndex, fontFor, shadowToEffects } from "./tokens";
 import { deriveNode, deriveFileProps, setLibraryNames, PAGE_COMPONENTS, PAGE_SCREENS, PAGE_LIBRARIES } from "./exporter";
 import { allDesigns, allTokenFiles, figmaKeyOf, resolveName, type DesignEntry, type ProjectRef } from "./libraries";
@@ -142,18 +142,25 @@ async function buildSlot(frame: Frameish, d: DNode, ctx: Ctx) {
 
 // Slot content an instance sets is built inside the instance's slot frames. It belongs to the design being
 // built (ctx), not to the instance's component: its ids, names, assets and {props.x} resolve there.
-async function fillSlots(inst: InstanceNode, d: DNode, comp: DesignFile, ctx: Ctx) {
-  const frames = slotFrames(inst);
+// A slot passed on ("{props.x}", in a component) binds the instance's slot frame to this component's own slot,
+// so its instances fill it; here it shows this component's default for that slot.
+async function fillSlots(inst: InstanceNode, main: ComponentNode, d: DNode, comp: DesignFile, ctx: Ctx) {
+  const frames = instanceSlotFrames(inst, main);
   for (const [name, v] of Object.entries(d.props ?? {})) {
     if (comp.props?.[name]?.type !== "slot") continue;
-    if (!Array.isArray(v)) {
-      ctx.log.warn(`${ctx.where}>${d.id}: slot "${name}" is passed on (${v}), which the plugin can't show in Figma yet; it shows "${d.component}"'s default content, and the file keeps it as written`);
-      continue;
-    }
-    const frame = frames.get(name);
+    const frame = frames.get(name)?.frame;
     if (!frame) { ctx.log.warn(`${ctx.where}>${d.id}: "${d.component}" has no slot frame for "${name}" in Figma, so its content isn't shown`); continue; }
+    let content: DNode[];
+    if (Array.isArray(v)) content = v;
+    else {
+      const outer = isPropRef(v) ? propName(v) : undefined;
+      const def = outer ? ctx.design.props?.[outer] : undefined;
+      if (!outer || def?.type !== "slot") { ctx.log.warn(`${ctx.where}>${d.id}: slot "${name}" is set to ${JSON.stringify(v)}, which isn't a slot of this component`); continue; }
+      content = Array.isArray(def.default) ? def.default : [];
+      ctx.pending.push({ node: frame, field: "slotContentId", prop: outer });
+    }
     for (const c of [...frame.children]) c.remove();
-    for (const c of v) await build(c, frame, ctx);
+    for (const c of content) await build(c, frame, ctx);
   }
 }
 
@@ -441,7 +448,7 @@ async function createInstance(d: DNode, ctx: Ctx): Promise<InstanceNode | null> 
     else if (def.type === "TEXT" && pdef) set[key] = String(props[base]);
   }
   if (Object.keys(set).length) inst.setProperties(set);
-  await fillSlots(inst, d, comp, ctx);
+  await fillSlots(inst, main, d, comp, ctx);
   if (swap) ctx.pending.push({ node: inst, field: "mainComponent", prop: swap });
   return inst;
 }

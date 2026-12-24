@@ -20,31 +20,58 @@ export const refPath = (v: string) => v.slice(1, -1);
 export const isPropRef = (v: unknown): v is string => isRef(v) && v.startsWith("{props.");
 export const propName = (v: string) => v.slice(7, -1);
 // ---- slots (SPEC.md §8.4) ----
-// A component's slot frames, by slot prop name: layers whose componentPropertyReferences carry slotContentId.
-// Works on a component and on an instance (whose sublayers keep the references). Doesn't look inside nested
-// instances, whose slots belong to their own components, or inside slot frames, whose content isn't the tree's.
-// unbound: also frames that place a slot Figma can't bind (plugin data "slot"; see buildSlot in importer.ts),
-// including a component's root.
-export function slotFrames(root: BaseNode, { unbound = false } = {}): Map<string, FrameNode> {
+// A layer becomes a slot frame through componentPropertyReferences.slotContentId: the key of a SLOT property of
+// the component that contains it. A component's slot can be passed on to an instance inside it, whose slot
+// frame is then bound to the outer component's property, so slot frames can sit inside nested instances.
+
+// the SLOT property keys of a component (or component set)
+export const slotKeysOf = (owner: ComponentNode | ComponentSetNode): Set<string> =>
+  new Set(Object.entries(owner.componentPropertyDefinitions).filter(([, d]) => d.type === "SLOT").map(([k]) => k));
+
+// The slot frames bound to `keys` under `root` (a component), by slot prop name, including ones passed on into
+// nested instances. unbound: also frames the plugin recorded as placing a slot Figma wouldn't bind (plugin data
+// "slot"; see buildSlot in importer.ts), including the root itself; only outside instances, whose copies of
+// their own component's frames carry that data too.
+export function slotFrames(root: BaseNode, keys: Set<string>, { unbound = false } = {}): Map<string, FrameNode> {
   const out = new Map<string, FrameNode>();
-  const own = unbound ? slotNameOf(root, true) : undefined;
-  if (own) return out.set(own, root as FrameNode);
-  const walk = (n: BaseNode) => {
+  const rootName = unbound ? slotNameOf(root, true) : undefined;
+  if (rootName) return out.set(rootName, root as FrameNode);
+  const walk = (n: BaseNode, inInstance: boolean) => {
     for (const c of "children" in n ? (n as ChildrenMixin).children : []) {
-      const name = slotNameOf(c, unbound);
-      if (name) out.set(name, c as FrameNode);
-      else if (c.type !== "INSTANCE") walk(c);
+      const key = slotKeyOf(c);
+      if (key && keys.has(key)) { out.set(key.split("#")[0], c as FrameNode); continue; }
+      const recorded = !key && unbound && !inInstance ? getData<string>(c as SceneNode, "slot") : undefined;
+      if (recorded) { out.set(recorded, c as FrameNode); continue; }
+      walk(c, inInstance || c.type === "INSTANCE");
     }
   };
-  walk(root);
+  walk(root, false);
   return out;
 }
-// the slot property a layer is the slot frame of (the plugin typings don't list slotContentId yet)
+// the SLOT property a layer is bound to (the plugin typings don't list slotContentId yet)
 export const slotKeyOf = (n: BaseNode): string | undefined =>
   ((n as SceneNode).componentPropertyReferences as Record<string, string> | null | undefined)?.slotContentId;
 // the slot prop a frame places: its SLOT property's name or, with unbound, the name the plugin recorded
 export const slotNameOf = (n: BaseNode, unbound = false): string | undefined =>
   slotKeyOf(n)?.split("#")[0] ?? (unbound ? getData<string>(n as SceneNode, "slot") : undefined);
+
+// An instance's slot frames, by slot prop name: its copies of its main component's slot frames. A copy is found
+// by id, as Figma names it "I<instance>;…;<source id>", not by its binding, which may differ: a slot this
+// instance passes on is bound to the containing component's property instead.
+export function instanceSlotFrames(inst: InstanceNode, main: ComponentNode): Map<string, { frame: FrameNode; main: FrameNode }> {
+  const owner = main.parent?.type === "COMPONENT_SET" ? (main.parent as ComponentSetNode) : main;
+  const out = new Map<string, { frame: FrameNode; main: FrameNode }>();
+  for (const [name, m] of slotFrames(main, slotKeysOf(owner))) {
+    const frame = copyOf(inst, m);
+    if (frame) out.set(name, { frame, main: m });
+  }
+  return out;
+}
+// the layer of `inst` that copies `source`, a layer of its main component (also one inside a nested instance)
+export function copyOf(inst: InstanceNode, source: BaseNode): FrameNode | undefined {
+  const ends = [`;${source.id}`, `;${source.id.replace(/^I/, "")}`];
+  return inst.findAll((n) => ends.some((e) => n.id.endsWith(e)))[0] as FrameNode | undefined;
+}
 
 export const tokenToFigmaName = (path: string) => path.split(".").join("/");
 export const figmaNameToToken = (name: string) => name.split("/").map((s) => s.trim()).join(".");
