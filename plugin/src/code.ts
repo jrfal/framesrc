@@ -2,8 +2,9 @@
 
 import type { ProjectBundle } from "./format";
 import { importProject } from "./importer";
-import { exportProject } from "./exporter";
+import { exportProject, findPage, PAGE_COMPONENTS, PAGE_SCREENS } from "./exporter";
 import { Log } from "./log";
+import { pulledBundle } from "./baseline";
 
 figma.showUI(__html__, { width: 440, height: 560, themeColors: true });
 
@@ -26,8 +27,9 @@ figma.ui.onmessage = async (msg: Msg) => {
   try {
     if (msg.type === "pull") {
       // pulling rebuilds designs from the files; don't silently drop Figma edits that weren't pushed
-      if (!msg.force && figma.root.children.some((p) => p.name === "Components" || p.name === "Screens")) {
-        const pending = await exportProject(msg.bundle, new Log());
+      if (!msg.force && ((await findPage(PAGE_COMPONENTS)) || (await findPage(PAGE_SCREENS)))) {
+        // compare Figma with what the last pull put there: files that changed in the repo since aren't Figma edits
+        const pending = await exportProject(await pulledBundle(msg.bundle), new Log());
         const files = [...Object.keys(pending.json), ...Object.keys(pending.base64)];
         // direct instance overrides never reach a file, so push can't save them, but pull would still wipe them
         const dropped = pending.dropped ?? [];

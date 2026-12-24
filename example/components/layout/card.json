@@ -1,0 +1,68 @@
+{
+  "$schema": "../../../schema/design.schema.json",
+  "formatVersion": "0.2",
+  "kind": "component",
+  "name": "layout/card",
+  "description": "A titled card for a section of a page. Put the section's content in body, and its buttons in actions.",
+  "props": {
+    "title": { "type": "string", "default": "Card title" },
+    "body": {
+      "type": "slot",
+      "description": "The card's content, below the title.",
+      "default": [
+        {
+          "id": "body-placeholder",
+          "type": "text",
+          "text": "Card content",
+          "style": "{type.body}",
+          "color": "{color.text.secondary}"
+        }
+      ]
+    },
+    "actions": {
+      "type": "slot",
+      "description": "Buttons next to the title.",
+      "allowed": ["forms/button"]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "box",
+    "layout": { "direction": "column", "gap": "{space.3}", "padding": "{space.4}" },
+    "width": "fill",
+    "fill": "{color.surface.raised}",
+    "border": { "width": 1, "color": "{color.border.default}" },
+    "radius": "{radius.lg}",
+    "shadow": "{shadow.card}",
+    "children": [
+      {
+        "id": "header",
+        "type": "box",
+        "layout": { "direction": "row", "align": "center", "justify": "space-between" },
+        "width": "fill",
+        "children": [
+          {
+            "id": "title",
+            "type": "text",
+            "text": "{props.title}",
+            "style": "{type.label}",
+            "color": "{color.text.primary}"
+          },
+          {
+            "id": "actions",
+            "type": "box",
+            "layout": { "direction": "row", "gap": "{space.2}" },
+            "children": "{props.actions}"
+          }
+        ]
+      },
+      {
+        "id": "body",
+        "type": "box",
+        "layout": { "direction": "column", "gap": "{space.2}" },
+        "width": "fill",
+        "children": "{props.body}"
+      }
+    ]
+  }
+}

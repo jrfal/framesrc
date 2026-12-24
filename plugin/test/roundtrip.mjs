@@ -60,7 +60,8 @@ const setBefore = compPage.children.find((n) => n.name === "forms/button").id;
 log = new Log();
 await importProject(b, log); showLog(log, "pull 2");
 check(compPage.children.find((n) => n.name === "forms/button").id === setBefore, "second pull updates the component set in place");
-check(compPage.children.length === 2, `no duplicate components after second pull (${compPage.children.length})`);
+const componentCount = Object.keys(b.designs).filter((p) => p.startsWith("components/")).length;
+check(compPage.children.length === componentCount, `no duplicate components after second pull (${compPage.children.length} for ${componentCount} component files)`);
 c = await exportProject(b, new Log());
 check(changed(c).length === 0, `push after second pull changes nothing (got: ${changed(c).join(", ") || "none"})`);
 

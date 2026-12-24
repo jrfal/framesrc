@@ -175,6 +175,7 @@ export async function importTokens(files: Record<string, unknown>, log: Log): Pr
     return c;
   };
 
+  const variablesHas = (x: Variable) => [...variables.values()].includes(x);
   // pass 1: create variables
   for (const t of tokens.values()) {
     const rt = t.type && VARIABLE_TYPES[t.type];
@@ -182,10 +183,31 @@ export async function importTokens(files: Record<string, unknown>, log: Log): Pr
     const remote = linked.variables.get(t.path);
     if (remote) { variables.set(t.path, remote); continue; }
     const collection = getCollection(t.file);
+    const name = tokenToFigmaName(t.path);
     let v = varByToken.get(t.path);
     if (v && (v.resolvedType !== rt || v.variableCollectionId !== collection.id)) { v.remove(); v = undefined; }
-    if (!v) v = figma.variables.createVariable(tokenToFigmaName(t.path), collection, rt);
-    v.name = tokenToFigmaName(t.path);
+    // Names are unique in a collection, so a variable this plugin didn't make (by hand, by another plugin, or
+    // copied from another file), or one left over from a deleted token, can already have this token's name.
+    // Adopt it (layers bound to it stay bound) rather than fail to create a second one.
+    if (!v) {
+      const same = allVars.find((x) => x.variableCollectionId === collection.id && x.name === name && !variablesHas(x));
+      const owner = same && getData<string>(same, "token");
+      if (same && same.resolvedType === rt && !(owner && tokens.has(owner))) {
+        v = same;
+        if (owner) varByToken.delete(owner);
+        log.info(`token {${t.path}}: using the existing variable "${name}"`);
+      } else if (same) {
+        log.warn(`token {${t.path}}: the collection "${collection.name}" already has a variable "${name}" that can't hold it (${same.resolvedType === rt ? `it belongs to token {${owner}}` : `it's a ${same.resolvedType} variable`}); rename or delete that variable, then pull again`);
+        continue;
+      }
+    }
+    try {
+      if (!v) v = figma.variables.createVariable(name, collection, rt);
+      v.name = name;
+    } catch (e) {
+      log.warn(`token {${t.path}}: couldn't create the variable "${name}" (${(e as Error).message})`);
+      continue;
+    }
     v.description = t.description ?? "";
     setData(v, "token", t.path);
     setData(v, "type", t.type);

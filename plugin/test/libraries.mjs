@@ -111,7 +111,8 @@ let libNodes;
   publish(libNodes);
   c = await exportProject(lb, new Log());
   const keys = Object.fromEntries(Object.entries(c.json).filter(([p]) => p.startsWith("components/")).map(([p, d]) => [p, d.$extensions?.["com.figma"]?.key]));
-  check(JSON.stringify(Object.keys(keys).sort()) === JSON.stringify(["components/display/user-card.json", "components/forms/button.json"]) && Object.values(keys).every(Boolean),
+  const libComponents = Object.keys(lb.designs).filter((p) => p.startsWith("components/")).sort();
+  check(JSON.stringify(Object.keys(keys).sort()) === JSON.stringify(libComponents) && Object.values(keys).every(Boolean),
     `B: after publishing, push records each component's key (${JSON.stringify(keys)})`);
   const tk = c.json["tokens/base.tokens.json"]?.$extensions?.["com.figma"];
   check(!!tk?.collection && JSON.stringify(Object.keys(tk.styles ?? {})) === JSON.stringify(["shadow.card", "type.body", "type.heading", "type.label"]),

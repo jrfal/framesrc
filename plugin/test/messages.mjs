@@ -1,14 +1,17 @@
 // Drives the built plugin (dist/code.js) through the same messages the UI sends.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { installFigma } from "./mock-figma.mjs";
 
+// every file of the project, as GET /project sends them (lib/serve.mjs)
 const project = process.argv[2];
-const read = (p) => JSON.parse(readFileSync(join(project, p), "utf8"));
+const walk = (dir, test) => !existsSync(dir) ? [] : readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? walk(p, test) : test(p) ? [p] : []; });
+const rel = (p) => relative(project, p).split(sep).join("/");
+const read = (p) => JSON.parse(readFileSync(p, "utf8"));
 const bundle = {
-  tokens: { "tokens/base.tokens.json": read("tokens/base.tokens.json") },
-  designs: Object.fromEntries(["components/forms/button.json", "components/display/user-card.json", "screens/team.json"].map((p) => [p, read(p)])),
-  assets: Object.fromEntries(["assets/icons/arrow-right.svg", "assets/images/avatar-placeholder.png"].map((p) => [p, readFileSync(join(project, p)).toString("base64")])),
+  tokens: Object.fromEntries(walk(join(project, "tokens"), (p) => p.endsWith(".tokens.json")).map((p) => [rel(p), read(p)])),
+  designs: Object.fromEntries(["components", "screens"].flatMap((d) => walk(join(project, d), (p) => p.endsWith(".json"))).map((p) => [rel(p), read(p)])),
+  assets: Object.fromEntries(walk(join(project, "assets"), () => true).map((p) => [rel(p), readFileSync(p).toString("base64")])),
 };
 
 const figma = installFigma();
@@ -48,5 +51,56 @@ check(r.type === "confirm-pull" && r.files.length === 0 && r.dropped?.length ===
 r = await send({ type: "pull", bundle, force: true });
 const relabel = byId(byId(byId(screens.children[0], "card-ada")[0], "follow")[0], "label")[0];
 check(r.type === "pulled" && relabel.characters === "Follow", `forced pull resets the override (${relabel?.characters})`);
+
+// files that changed in the repo since the last pull aren't Figma edits: pull goes through and updates Figma
+const changed = structuredClone(bundle);
+changed.designs["screens/team.json"].root.children[0].children[0].text = "Changed in the repo";
+const tokenPath = Object.keys(changed.tokens)[0];
+const tokenFile = changed.tokens[tokenPath];
+const firstToken = (g) => { for (const [k, v] of Object.entries(g)) if (!k.startsWith("$") && v && typeof v === "object") return "$value" in v ? v : firstToken(v); };
+const tok = firstToken(tokenFile);
+tok.$description = "changed in the repo";
+r = await send({ type: "pull", bundle: changed });
+const repoTitle = screens.children[0].findAll((n) => n.type === "TEXT" && n.characters === "Changed in the repo").length;
+check(r.type === "pulled" && repoTitle === 1, `pull goes through when only the repo changed, and updates the screen (${r.type}: ${r.files ?? ""})`);
+// a Figma edit still pauses the pull when the repo changed too
+const changedTitle = screens.children[0].findAll((n) => n.type === "TEXT" && n.characters === "Changed in the repo")[0];
+changedTitle.characters = "Edited in Figma again";
+r = await send({ type: "pull", bundle });
+check(r.type === "confirm-pull" && r.files.includes("screens/team.json"), `pull still pauses for a Figma edit after a repo change (${r.type}: ${r.files})`);
+r = await send({ type: "pull", bundle, force: true });
+// a file the repo removed isn't a Figma edit either
+const fewer = structuredClone(bundle);
+delete fewer.designs["screens/team.json"];
+r = await send({ type: "pull", bundle: fewer });
+check(r.type === "pulled", `pull goes through when the repo removed a file Figma hasn't changed (${r.type}: ${r.files ?? ""})`);
+
+// renamed pages and frames moved into sections are still updated in place, not rebuilt on a new page
+const teamFrames = () => figma.root.children.flatMap((p) => p.findAll((n) => n.getSharedPluginData("framesrc", "design") === '"team"'));
+const pageCount = figma.root.children.length;
+r = await send({ type: "pull", bundle, force: true });
+screens.name = "App screens";
+figma.root.children.find((p) => p.name === "Components").name = "Design system";
+r = await send({ type: "pull", bundle: changed });
+check(r.type === "pulled" && figma.root.children.length === pageCount && teamFrames().length === 1 && teamFrames()[0].parent === screens
+  && screens.findAll((n) => n.type === "TEXT" && n.characters === "Changed in the repo").length === 1,
+  `pull updates renamed pages in place (${r.type}: ${figma.root.children.map((p) => p.name)}, ${teamFrames().length} team frames)`);
+// a page from a pull before pages were marked: found by the designs on it
+for (const p of figma.root.children) p.setSharedPluginData("framesrc", "page", "");
+r = await send({ type: "pull", bundle, force: true });
+check(r.type === "pulled" && figma.root.children.length === pageCount && teamFrames().length === 1 && teamFrames()[0].parent === screens,
+  `pull finds an unmarked renamed page by its designs (${figma.root.children.map((p) => p.name)}, ${teamFrames().length} team frames)`);
+const section = figma.createSection();
+screens.appendChild(section);
+section.appendChild(teamFrames()[0]);
+r = await send({ type: "pull", bundle });
+check(r.type === "pulled", `pull goes through with a screen inside a section (${r.type}: ${r.files ?? ""})`);
+r = await send({ type: "pull", bundle: changed });
+check(r.type === "pulled" && teamFrames().length === 1 && teamFrames()[0].parent === section
+  && section.findAll((n) => n.type === "TEXT" && n.characters === "Changed in the repo").length === 1,
+  `pull updates a screen inside a section in place (${teamFrames().length} team frames, parent ${teamFrames()[0]?.parent?.type})`);
+r = await send({ type: "push", bundle: changed });
+check(r.type === "changes" && Object.keys(r.changes.json).length === 0, `push sees the screen inside a section (${Object.keys(r.changes?.json ?? {})})`);
+
 console.log(fail ? `${fail} failed` : "all passed");
 process.exit(fail ? 1 : 0);

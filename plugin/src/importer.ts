@@ -7,9 +7,10 @@ import type { DesignFile, DNode, ProjectBundle, Dim, Paint, PropDef, Spacing, Ra
 import { childList } from "./format";
 import { getData, setData, isRef, refPath, isPropRef, propName, dtcgColorToRGBA, dtcgDimToPx, parseHex, clone, instanceSlotFrames } from "./util";
 import { importTokens, TokenIndex, fontFor, shadowToEffects } from "./tokens";
-import { deriveNode, deriveFileProps, setLibraryNames, PAGE_COMPONENTS, PAGE_SCREENS, PAGE_LIBRARIES } from "./exporter";
+import { deriveNode, deriveFileProps, setLibraryNames, findPage, topNodes, PAGE_COMPONENTS, PAGE_SCREENS, PAGE_LIBRARIES } from "./exporter";
 import { allDesigns, allTokenFiles, figmaKeyOf, resolveName, type DesignEntry, type ProjectRef } from "./libraries";
 import { Log } from "./log";
+import { rememberDesign, rememberTokens } from "./baseline";
 
 type Frameish = FrameNode | ComponentNode;
 type Pending = { node: SceneNode; field: "characters" | "visible" | "mainComponent" | "slotContentId"; prop: string };
@@ -492,7 +493,7 @@ type BaseCtx = Omit<Ctx, "design" | "key" | "project" | "props" | "pending" | "p
 
 async function buildComponent(e: DesignEntry, page: PageNode, ctx0: BaseCtx) {
   const d = e.d;
-  const existing = page.children.find((n) => getData(n, "design") === e.key) as ComponentNode | ComponentSetNode | undefined;
+  const existing = topNodes(page).find((n) => getData(n, "design") === e.key) as ComponentNode | ComponentSetNode | undefined;
   const hasVariants = variantProps(d).length > 0;
   const ctx: Ctx = { ...ctx0, design: d, key: e.key, project: e.project, props: {}, pending: [], positions: [], snapshots: [], where: e.key };
   let top: ComponentNode | ComponentSetNode;
@@ -598,7 +599,7 @@ async function buildComponent(e: DesignEntry, page: PageNode, ctx0: BaseCtx) {
 async function buildScreen(e: DesignEntry, page: PageNode, ctx0: BaseCtx) {
   const d = e.d;
   const ctx: Ctx = { ...ctx0, design: d, key: e.key, project: e.project, props: {}, pending: [], positions: [], snapshots: [], where: e.key };
-  let frame = page.children.find((n) => getData(n, "design") === d.name) as FrameNode | undefined;
+  let frame = topNodes(page).find((n) => getData(n, "design") === d.name) as FrameNode | undefined;
   if (frame && frame.type !== "FRAME") { frame.remove(); frame = undefined; }
   const isNew = !frame;
   frame ??= figma.createFrame();
@@ -687,8 +688,9 @@ function neededLibraryComponents(own: DesignEntry[], designs: Map<string, Design
 }
 
 async function getPage(name: string): Promise<PageNode> {
-  let page = figma.root.children.find((p) => p.name === name);
+  let page = await findPage(name);
   if (!page) { page = figma.createPage(); page.name = name; }
+  setData(page, "page", name);
   await page.loadAsync();
   return page;
 }
@@ -717,6 +719,8 @@ export async function importProject(bundle: ProjectBundle, log: Log) {
   const designs = allDesigns(bundle);
   setLibraryNames(bundle);
   const idx = await importTokens(allTokenFiles(bundle), log);
+  rememberTokens(bundle.tokens);
+  const pathOf = new Map(Object.entries(bundle.designs).map(([p, d]) => [d.name, p]));
   const fonts = await figma.listAvailableFontsAsync();
   const registry = new Map<string, ComponentNode | ComponentSetNode>();
   const base: BaseCtx = { idx, bundle, log, registry, fonts, designs };
@@ -741,10 +745,10 @@ export async function importProject(bundle: ProjectBundle, log: Log) {
     } catch (err) { log.error(`${e.key}: ${(err as Error).message}`); }
   }
   // drop copies nothing uses any more (e.g. the library has been published since)
-  const libPage = figma.root.children.find((p) => p.name === PAGE_LIBRARIES);
+  const libPage = await findPage(PAGE_LIBRARIES);
   if (libPage) {
     await libPage.loadAsync();
-    for (const n of [...libPage.children]) if (getData(n, "library") && !copies.has(getData<string>(n, "design") ?? "")) n.remove();
+    for (const n of topNodes(libPage)) if (getData(n, "library") && !copies.has(getData<string>(n, "design") ?? "")) n.remove();
   }
 
   for (const e of order(own.filter((x) => x.d.kind === "component"), designs, log)) {
@@ -752,10 +756,15 @@ export async function importProject(bundle: ProjectBundle, log: Log) {
       const node = await buildComponent(e, compPage, base);
       registry.set(e.key, node);
       placeNew(compPage, node, "y");
+      rememberDesign(node, pathOf.get(e.d.name)!, e.d);
     } catch (err) { log.error(`${e.key}: ${(err as Error).message}`); }
   }
   for (const e of own.filter((x) => x.d.kind === "screen")) {
-    try { placeNew(screenPage, await buildScreen(e, screenPage, base), "x"); }
+    try {
+      const node = await buildScreen(e, screenPage, base);
+      placeNew(screenPage, node, "x");
+      rememberDesign(node, pathOf.get(e.d.name)!, e.d);
+    }
     catch (err) { log.error(`${e.key}: ${(err as Error).message}`); }
   }
   const libs = linked + copies.size ? `, ${linked} library components linked, ${copies.size} copied` : "";

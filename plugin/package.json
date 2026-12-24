@@ -6,7 +6,7 @@
     "typecheck": "tsc",
     "build": "tsc && esbuild src/code.ts --bundle --target=es2017 --outfile=dist/code.js && mkdir -p dist && cp src/ui.html dist/ui.html",
     "watch": "esbuild src/code.ts --bundle --target=es2017 --outfile=dist/code.js --watch",
-    "test": "esbuild test/entry.ts --bundle --format=esm --target=es2020 --outfile=test/dist/entry.mjs --log-level=warning && npm run -s build && node test/roundtrip.mjs ../example > test/dist/roundtrip.log && node test/messages.mjs ../example && node test/libraries.mjs && node test/sizing.mjs && node test/slots.mjs && grep -E \"^(PASS|FAIL)\" test/dist/roundtrip.log"
+    "test": "esbuild test/entry.ts --bundle --format=esm --target=es2020 --outfile=test/dist/entry.mjs --log-level=warning && npm run -s build && node test/roundtrip.mjs ../example > test/dist/roundtrip.log && node test/messages.mjs ../example && node test/libraries.mjs && node test/sizing.mjs && node test/slots.mjs && node test/tokens.mjs && grep -E \"^(PASS|FAIL)\" test/dist/roundtrip.log"
   },
   "devDependencies": {
     "@figma/plugin-typings": "^1.143.0",

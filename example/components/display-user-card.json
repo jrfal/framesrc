@@ -1,0 +1,83 @@
+{
+  "formatVersion": "0.1",
+  "kind": "component",
+  "name": "display-user-card",
+  "description": "Person summary with avatar, online status and a follow action.",
+  "props": {
+    "name": { "type": "string", "default": "Ada Lovelace" },
+    "role": { "type": "string", "default": "Engineer" },
+    "avatar": { "type": "string", "default": "assets/images/avatar-placeholder.png" },
+    "online": { "type": "boolean", "default": true }
+  },
+  "root": {
+    "id": "display-user-card",
+    "type": "box",
+    "layout": { "direction": "column", "gap": "{space.3}", "padding": "{space.4}" },
+    "width": 320,
+    "fill": "{color.surface.raised}",
+    "border": { "width": 1, "color": "{color.border.default}" },
+    "radius": "{radius.lg}",
+    "shadow": "{shadow.card}",
+    "children": [
+      {
+        "id": "header",
+        "type": "box",
+        "layout": { "direction": "row", "gap": "{space.3}", "align": "center" },
+        "width": "fill",
+        "children": [
+          {
+            "id": "avatar-wrap",
+            "type": "box",
+            "width": 48,
+            "height": 48,
+            "children": [
+              {
+                "id": "avatar",
+                "type": "image",
+                "src": "assets/images/df17ba3efda4347b7c18820d4c313331b6934323.png",
+                "width": 48,
+                "height": 48,
+                "radius": "{radius.full}"
+              },
+              {
+                "id": "status-dot",
+                "type": "box",
+                "width": 12,
+                "height": 12,
+                "position": { "type": "absolute", "right": 0, "bottom": 0 },
+                "fill": "{color.status.online}",
+                "border": { "width": 2, "color": "{color.surface.raised}", "placement": "outside" },
+                "radius": "{radius.full}",
+                "visible": "{props.online}"
+              }
+            ]
+          },
+          {
+            "id": "titles",
+            "type": "box",
+            "layout": { "direction": "column", "gap": "{space.1}" },
+            "width": "fill",
+            "children": [
+              {
+                "id": "name",
+                "type": "text",
+                "text": "{props.name}",
+                "style": "{type.label}",
+                "color": "{color.text.primary}",
+                "maxLines": 1
+              },
+              {
+                "id": "role",
+                "type": "text",
+                "text": "{props.role}",
+                "style": "{type.body}",
+                "color": "{color.text.secondary}",
+                "maxLines": 1
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -12,6 +12,33 @@ export const PAGE_COMPONENTS = "Components";
 export const PAGE_SCREENS = "Screens";
 export const PAGE_LIBRARIES = "Libraries"; // local copies of library components; never exported
 
+/** The nodes a page syncs: its top-level nodes, and those inside sections (Figma's way to group frames on a page). */
+export function topNodes(parent: { readonly children: readonly SceneNode[] }): SceneNode[] {
+  return parent.children.flatMap((n) => (n.type === "SECTION" ? topNodes(n) : [n]));
+}
+
+/**
+ * A page the plugin syncs, which pull marks with plugin data `page` so it can be renamed. Pages from pulls before
+ * the mark existed: the one with this name holding designs of its kind, then any page holding them, then the name.
+ */
+export async function findPage(name: string): Promise<PageNode | undefined> {
+  const pages = figma.root.children;
+  const marked = pages.find((p) => getData(p, "page") === name);
+  if (marked) return marked;
+  const unmarked = pages.filter((p) => !getData(p, "page"));
+  const kind = name === PAGE_COMPONENTS ? "component" : name === PAGE_SCREENS ? "screen" : undefined;
+  if (kind) {
+    const holding: PageNode[] = [];
+    for (const p of unmarked) {
+      await p.loadAsync();
+      if (topNodes(p).some((n) => getData(n, "kind") === kind && !getData(n, "library"))) holding.push(p);
+    }
+    const found = holding.find((p) => p.name === name) ?? holding[0];
+    if (found) return found;
+  }
+  return unmarked.find((p) => p.name === name);
+}
+
 // Figma component key -> global design name, for components linked from a published library. Remote
 // components can't hold this plugin's data, so their names come from the keys recorded in library files.
 const libraryNames = new Map<string, string>();
@@ -741,10 +768,10 @@ export async function exportProject(bundle: ProjectBundle, log: Log): Promise<Fi
   const byName = new Map(Object.entries(bundle.designs).map(([p, d]) => [d.name, { path: p, d }]));
   const seen = new Set<string>();
   for (const [pageName, kind] of [[PAGE_COMPONENTS, "component"], [PAGE_SCREENS, "screen"]] as const) {
-    const page = figma.root.children.find((p) => p.name === pageName);
+    const page = await findPage(pageName);
     if (!page) continue;
     await page.loadAsync();
-    for (const top of page.children) {
+    for (const top of topNodes(page)) {
       const ok = kind === "component" ? top.type === "COMPONENT" || top.type === "COMPONENT_SET" : top.type === "FRAME";
       if (!ok) continue;
       const name = getData<string>(top, "design") ?? slug(top.name);

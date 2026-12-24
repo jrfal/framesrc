@@ -1,6 +1,6 @@
 {
   "$schema": "../../schema/design.schema.json",
-  "formatVersion": "0.1",
+  "formatVersion": "0.2",
   "kind": "screen",
   "name": "team",
   "description": "Team directory, desktop width.",
@@ -77,27 +77,36 @@
         ]
       },
       {
-        "id": "badge",
-        "type": "box",
-        "layout": {
-          "direction": "row",
-          "gap": 10,
-          "align": "center",
-          "justify": "center",
-          "padding": [8, 55]
-        },
-        "fill": "#ff0404",
-        "clip": true,
-        "children": [
-          {
-            "id": "badge-2",
-            "type": "text",
-            "name": "Badge",
-            "text": "Badge",
-            "style": { "fontFamily": "Inter", "fontSize": 14, "fontWeight": 600, "lineHeight": 1.4 },
-            "color": "#000000"
-          }
-        ]
+        "id": "invites",
+        "type": "instance",
+        "component": "layout/card",
+        "props": {
+          "title": "Pending invites",
+          "body": [
+            {
+              "id": "invite-katherine",
+              "type": "text",
+              "text": "Katherine Johnson · invited 2 days ago",
+              "style": "{type.body}",
+              "color": "{color.text.secondary}"
+            },
+            {
+              "id": "invite-dorothy",
+              "type": "text",
+              "text": "Dorothy Vaughan · invited 5 days ago",
+              "style": "{type.body}",
+              "color": "{color.text.secondary}"
+            }
+          ],
+          "actions": [
+            {
+              "id": "resend-invites",
+              "type": "instance",
+              "component": "forms/button",
+              "props": { "label": "Resend all", "variant": "secondary" }
+            }
+          ]
+        }
       }
     ],
     "$extensions": { "com.figma": { "frameX": 0, "frameY": 0 } }

@@ -1,6 +1,6 @@
 // Tests for the npm package: the library API (lib/index.mjs) and the framesrc command (bin/framesrc.mjs).
 // Usage: node test/package.test.mjs
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, cpSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, cpSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -19,16 +19,23 @@ const cli = (...args) => {
 cpSync(join(repo, "example"), join(tmp, "example"), { recursive: true, filter: (p) => !/render\.(html|png)$/.test(p) });
 cpSync(join(repo, "example-app"), join(tmp, "example-app"), { recursive: true, filter: (p) => !/render\.html$/.test(p) });
 const ex = join(tmp, "example"), app = join(tmp, "example-app");
+// the warning and --strict tests bring their own raw colors rather than rely on what example/ happens to contain
+writeFileSync(join(ex, "screens/raw-colors.json"), framesrc.formatJson({
+  formatVersion: "0.1", kind: "screen", name: "raw-colors",
+  root: { id: "raw-colors", type: "box", fill: "#ff0404", children: [{ id: "label", type: "text", text: "Raw", color: "#000000" }] },
+}));
+const exampleDesigns = ["components", "screens"].flatMap((d) => readdirSync(join(ex, d), { recursive: true })).filter((f) => String(f).endsWith(".json")).length;
 
 // ---------- library ----------
 let v = framesrc.validate(app);
 check(v.ok && v.errors.length === 0, "validate() returns ok for example-app", JSON.stringify(v.errors));
-check(v.counts.designs === 2 && v.counts.libraryDesigns === 3 && v.counts.libraries === 1, "validate() counts designs and libraries", JSON.stringify(v.counts));
+check(v.counts.designs === 2 && v.counts.libraryDesigns === exampleDesigns && v.counts.libraries === 1, "validate() counts designs and libraries", JSON.stringify(v.counts));
 v = framesrc.validate(ex);
-check(v.warnings.length === 2 && v.warnings.every((w) => w.file === "screens/team.json" && /raw color/.test(w.message)), "validate() returns warnings as { file, message }", JSON.stringify(v.warnings));
+const raw = v.warnings.filter((w) => /raw color/.test(w.message));
+check(raw.length === 2 && raw.every((w) => w.file === "screens/raw-colors.json") && v.warnings.every((w) => typeof w.file === "string" && typeof w.message === "string"), "validate() returns warnings as { file, message }", JSON.stringify(v.warnings));
 v = framesrc.validate(ex, { strict: true });
-check(!v.ok && v.errors.length === 2, "validate(..., { strict: true }) turns raw colors into errors", JSON.stringify(v.errors));
-check(framesrc.formatReport(framesrc.validate(app)).endsWith("2 design files (+3 from 1 library), 30 tokens: 0 errors, 0 warnings"), "formatReport() prints the summary line");
+check(!v.ok && v.errors.length === 2 && v.errors.every((e) => e.file === "screens/raw-colors.json"), "validate(..., { strict: true }) turns raw colors into errors", JSON.stringify(v.errors));
+check(framesrc.formatReport(framesrc.validate(app)).endsWith(`2 design files (+${exampleDesigns} from 1 library), 30 tokens: 0 errors, 0 warnings`), "formatReport() prints the summary line");
 
 const html = framesrc.render(app);
 check(html.startsWith("<!doctype html>") && html.includes("Screen · home"), "render() returns the page as a string");
@@ -59,7 +66,7 @@ rmSync(join(ex, "screens/broken.json"));
 let r = cli("validate", "example-app");
 check(r.code === 0 && r.out.includes("0 errors"), "framesrc validate exits 0 on a valid project", r.out);
 r = cli("validate", "example", "--strict");
-check(r.code === 1 && r.out.includes("error screens/team.json"), "framesrc validate --strict exits 1 on errors", r.out);
+check(r.code === 1 && r.out.includes("error screens/raw-colors.json"), "framesrc validate --strict exits 1 on errors", r.out);
 r = cli("validate", "nowhere");
 check(r.code === 2 && r.out.includes("project folder not found: nowhere"), "framesrc validate rejects a missing folder", r.out);
 r = cli("render", "example-app");

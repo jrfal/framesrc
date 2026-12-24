@@ -302,6 +302,9 @@ class Rect extends Base { constructor() { super("RECTANGLE"); geometry(this); de
 radiusProps(Rect.prototype);
 class Vector extends Base { constructor() { super("VECTOR"); geometry(this); } }
 
+// a section groups top-level frames on a page; like Figma, it has no auto layout
+class Section extends Parent { constructor() { super("SECTION"); this.name = "Section"; } }
+
 class Page extends Parent {
   constructor(name) { super("PAGE"); this.name = name; }
   async loadAsync() {}
@@ -316,9 +319,14 @@ class Collection {
   getSharedPluginData(ns, k) { return this._data[`${ns}:${k}`] ?? ""; }
   setSharedPluginData(ns, k, v) { this._data[`${ns}:${k}`] = v; }
 }
+// Like Figma, a variable's name is unique within its collection: creating or renaming to a taken name throws.
+const nameTaken = (name, collectionId, self) => [...registry.values()].some((x) => x instanceof Variable && x !== self && x.variableCollectionId === collectionId && x._name === name);
 class Variable {
+  get name() { return this._name; }
+  set name(v) { if (v !== this._name && nameTaken(v, this.variableCollectionId, this)) throw new Error("in set_name: duplicate variable name"); this._name = v; }
   constructor(name, collection, type) {
-    this.id = `VariableID:${newId()}`; this.key = `vkey-${this.id}`; this.remote = false; this.name = name; this.variableCollectionId = collection.id; this.resolvedType = type;
+    if (nameTaken(name, collection.id)) throw new Error("in createVariable: duplicate variable name");
+    this.id = `VariableID:${newId()}`; this.key = `vkey-${this.id}`; this.remote = false; this._name = name; this.variableCollectionId = collection.id; this.resolvedType = type;
     this.valuesByMode = {}; this.description = ""; this._data = {}; registry.set(this.id, this);
   }
   setValueForMode(m, v) { if (this.remote) throw new Error("can't change a remote variable"); this.valuesByMode[m] = v; }
@@ -372,6 +380,7 @@ export function installFigma({ library = [] } = {}) {
     mixed, root,
     currentPage: first,
     createPage: () => { const p = new Page("Page"); root.appendChild(p); return p; },
+    createSection: () => { const s = new Section(); figma.currentPage.appendChild(s); return s; },
     createFrame: () => new Frame(),
     createComponent: () => new Component(),
     createText: () => new Text(),
