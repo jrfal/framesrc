@@ -74,7 +74,11 @@ function main(argv) {
       const port = values.port === undefined ? DEFAULT_PORT : Number(values.port);
       if (!Number.isInteger(port) || port <= 0 || port > 65535) return fail(`invalid port: ${values.port}`);
       const server = serve(dir, { port });
-      server.on("error", (e) => { console.error(`framesrc: ${e.message}`); process.exit(1); });
+      server.on("error", (e) => {
+        const why = e.code === "EADDRINUSE" ? `port ${port} is already in use. Is another framesrc serve running? Stop it, or pass --port (the published Figma plugin only connects to ${DEFAULT_PORT})` : e.message;
+        console.error(`framesrc: ${why}`);
+        process.exit(1);
+      });
       return null; // keep running
     }
     default:

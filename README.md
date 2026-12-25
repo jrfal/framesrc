@@ -72,7 +72,7 @@ npx framesrc serve [dir]                  # serve it to the Figma plugin
 - **`validate`** checks the schema and the rules in [SPEC.md §12.1](SPEC.md#121-validators). It exits with code 1 on errors, so it can run in CI or a pre-commit hook. `--strict` makes literal colors an error rather than a warning.
 - **`render`** turns a project's screens into static HTML, plus a sheet showing each component's variants. It's the reference for how designs should look.
 - **`format`** writes files the canonical way ([SPEC.md §13](SPEC.md#13-canonical-formatting)), so diffs stay small. `--check` only reports, for CI.
-- **`serve`** is the local server for the Figma plugin in [`plugin/`](plugin/), which pulls a project into Figma and pushes edits back. See [plugin/README.md](plugin/README.md).
+- **`serve`** is the local server for the framesrc Figma plugin, which pulls a project into Figma and pushes edits back. Run it in your repo and keep it running while you use the plugin. It listens on `http://localhost:4400`. See [plugin/README.md](plugin/README.md#using-the-plugin).
 
 The same tools are functions you can import, with TypeScript types for the API and for design files:
 

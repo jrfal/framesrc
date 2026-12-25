@@ -7,7 +7,41 @@ This plugin syncs a [framesrc](../SPEC.md) project with Figma in both directions
 
 The files remain the source of truth. Figma is an editor for them.
 
-## Setup
+## Using the plugin
+
+You need [Node.js](https://nodejs.org) 20 or later, the Figma desktop app, and a repo with framesrc design files (`tokens/`, `components/`, `screens/`). If you don't have any yet, the [agent guide](../docs/agent-guide.md#projects-and-the-command) shows how a project is laid out.
+
+1. **Start the server in your repo** and leave it running while you use the plugin:
+
+   ```
+   npx framesrc serve            # or: npx framesrc serve path/to/project
+   ```
+
+   It serves the project to the plugin on `http://localhost:4400`. It only listens on your computer, and only writes under `tokens/`, `components/`, `screens/` and `assets/`.
+
+2. **Run the plugin in Figma**: install **framesrc** from the Figma Community, open the Figma file you want to sync, and choose **Plugins → framesrc**.
+
+3. **Pull from repo** builds the project in the Figma file: variables and styles from the tokens, components on a **Components** page, and screens on a **Screens** page. You can rename those pages, and move designs into sections.
+
+4. **Edit in Figma**, then **Push to repo**. The plugin lists the files that will change and writes them when you confirm. The server then validates the project and shows the result.
+
+5. **Review and commit** the changes with git, like any other change. Pull again whenever the files change in the repo.
+
+Pull won't silently overwrite Figma edits you haven't pushed: it lists them and asks first.
+
+### Troubleshooting
+
+- **"Couldn't reach the framesrc server at http://localhost:4400"**: the server isn't running. Start it with `npx framesrc serve` in your project's folder, and keep the terminal open.
+- **"port 4400 is already in use"** when starting the server: another `framesrc serve` is probably running, maybe for another project. Stop it first. The plugin only connects to port 4400, so `--port` won't help.
+- **"Project: …" shows the wrong folder**: the plugin syncs whatever project the running server serves. Stop it and start it in the right folder.
+- **Pull paused with a list of files**: Figma has edits that aren't in the repo. Push first to keep them, or choose **Pull anyway** to replace them with the repo's version.
+- **Something in Figma looks wrong after a pull**: the plugin's log lists warnings and errors for each design. Please include those lines when you report a problem.
+
+### Status
+
+The plugin is early. Pull and push of tokens, components, variants and screens have been used in real Figma. Slots, libraries, and variants that change the layer tree are tested mainly against a mock of the Figma API, so check the results when you use them. See [Limitations](#limitations-v01).
+
+## Development
 
 ```
 cd plugin
@@ -16,9 +50,16 @@ npm run build                            # -> dist/code.js, dist/ui.html
 node ../bin/framesrc.mjs serve ../example  # in another terminal; point it at your project
 ```
 
-In the Figma desktop app, go to **Plugins → Development → Import plugin from manifest…** and pick `plugin/manifest.json`. Run **framesrc**. The server URL defaults to `http://localhost:4400`.
+In the Figma desktop app, go to **Plugins → Development → Import plugin from manifest…** and pick `plugin/manifest.json`, then run **framesrc**. After `npm run build`, close and reopen the plugin to load the new build.
 
-The manifest only allows network access to `localhost:4400`, through `devAllowedDomains`. If you change the port, update the manifest. To publish the plugin, replace `id` with the one Figma assigns you.
+The manifest allows network access to `http://localhost:4400` only, and the UI always connects there. To use another port, change both `allowedDomains` in `manifest.json` and `SERVER` in `src/ui.html`.
+
+### Publishing
+
+1. **Set the plugin id.** Figma assigns an id when you publish a new plugin (Plugins → Development → Publish). Put it in `manifest.json` in place of `framesrc-dev`, and commit it.
+2. **Build** with `npm run build`. Figma publishes `dist/code.js` and `dist/ui.html`, as named in the manifest.
+3. **Describe network access** in the listing: the plugin only talks to `http://localhost:4400`, the `framesrc serve` process on the user's own computer. The manifest's `reasoning` says the same.
+4. **Test the published version** before announcing it: install it from its Community page, not the development manifest, and pull and push a project. It hasn't been checked yet that Figma accepts `http://localhost:4400` in `allowedDomains` for a published plugin. A private or organization-only release is a good first step.
 
 ## What maps to what
 

@@ -1,4 +1,4 @@
-// Plugin main thread. The UI iframe talks to the local file server; this side talks to the document.
+// Plugin main thread. The UI iframe talks to the local file server (npx framesrc serve); this side talks to the document.
 
 import type { ProjectBundle } from "./format";
 import { importProject } from "./importer";
@@ -8,19 +8,12 @@ import { pulledBundle } from "./baseline";
 
 figma.showUI(__html__, { width: 440, height: 560, themeColors: true });
 
-(async () => {
-  const server = (await figma.clientStorage.getAsync("server")) ?? "http://localhost:4400";
-  figma.ui.postMessage({ type: "settings", server });
-})();
-
 type Msg =
   | { type: "pull"; bundle: ProjectBundle; force?: boolean }
   | { type: "push"; bundle: ProjectBundle }
-  | { type: "save-settings"; server: string }
   | { type: "notify"; text: string; error?: boolean };
 
 figma.ui.onmessage = async (msg: Msg) => {
-  if (msg.type === "save-settings") { await figma.clientStorage.setAsync("server", msg.server); return; }
   if (msg.type === "notify") { figma.notify(msg.text, { error: msg.error }); return; }
 
   const log = new Log();

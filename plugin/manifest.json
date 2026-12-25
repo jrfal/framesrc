@@ -7,8 +7,7 @@
   "editorType": ["figma"],
   "documentAccess": "dynamic-page",
   "networkAccess": {
-    "allowedDomains": ["none"],
-    "devAllowedDomains": ["http://localhost:4400"],
-    "reasoning": "Reads and writes design files through a local server running in your repo."
+    "allowedDomains": ["http://localhost:4400"],
+    "reasoning": "Reads and writes design files through the framesrc server (npx framesrc serve), which runs on your computer, in your repo. Nothing is sent anywhere else."
   }
 }

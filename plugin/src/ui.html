@@ -6,8 +6,6 @@
   :root { color-scheme: light dark; }
   body { margin: 0; font: 12px/1.45 Inter, system-ui, sans-serif; color: var(--figma-color-text, #222); background: var(--figma-color-bg, #fff); }
   main { padding: 12px; display: flex; flex-direction: column; gap: 10px; height: 100vh; box-sizing: border-box; }
-  label { display: flex; flex-direction: column; gap: 4px; color: var(--figma-color-text-secondary, #666); }
-  input { font: inherit; padding: 6px 8px; border: 1px solid var(--figma-color-border, #ddd); border-radius: 6px; background: transparent; color: inherit; }
   .row { display: flex; gap: 8px; }
   button { font: inherit; font-weight: 600; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--figma-color-border, #ddd); background: transparent; color: inherit; cursor: pointer; flex: 1; }
   button.primary { background: var(--figma-color-bg-brand, #0d99ff); color: var(--figma-color-text-onbrand, #fff); border-color: transparent; }
@@ -22,8 +20,7 @@
 </head>
 <body>
 <main>
-  <label>Local server <input id="server" spellcheck="false"></label>
-  <p class="hint">Run <code>npx framesrc serve &lt;project-dir&gt;</code> in your repo first.</p>
+  <p class="hint">Syncs this file with the design files in your repo. Start the server there first: <code>npx framesrc serve</code></p>
   <div class="row">
     <button id="pull" class="primary">Pull from repo</button>
     <button id="push">Push to repo…</button>
@@ -64,20 +61,28 @@
     $("log").scrollTop = $("log").scrollHeight;
   }
   function busy(on) { for (const b of ["pull", "push", "write"]) $(b).disabled = on; }
-  const server = () => $("server").value.replace(/\/$/, "");
+  // the manifest allows this address only; `framesrc serve` listens on it by default
+  const SERVER = "http://localhost:4400";
+  const unreachable = (e) => [
+    { level: "error", msg: `Couldn't reach the framesrc server at ${SERVER} (${e.message}).` },
+    { level: "info", msg: "In your project's folder, run:\n  npx framesrc serve\nthen try again. Keep it running while you use the plugin." },
+  ];
 
   async function fetchProject() {
-    const res = await fetch(server() + "/project");
-    if (!res.ok) throw new Error(`server answered ${res.status}`);
-    return res.json();
+    let res;
+    try { res = await fetch(SERVER + "/project"); }
+    catch (e) { const err = new Error(e.message); err.unreachable = true; throw err; }
+    if (!res.ok) throw new Error(`the server answered ${res.status}`);
+    const bundle = await res.json();
+    if (bundle.root) log([{ level: "info", msg: `Project: ${bundle.root}` }]);
+    return bundle;
   }
-
-  $("server").addEventListener("change", () => post({ type: "save-settings", server: server() }));
+  const fetchFailed = (e) => { log(e.unreachable ? unreachable(e) : [{ level: "error", msg: e.message }]); busy(false); };
 
   async function pull(force) {
     busy(true); log([{ level: "info", msg: "Fetching project…" }], true);
     try { post({ type: "pull", bundle: await fetchProject(), force }); }
-    catch (e) { log([{ level: "error", msg: `Couldn't reach ${server()}: ${e.message}` }]); busy(false); }
+    catch (e) { fetchFailed(e); }
   }
   $("pull").onclick = () => pull(false);
   $("pull-anyway").onclick = () => { $("confirm").style.display = "none"; pull(true); };
@@ -85,12 +90,12 @@
   $("push").onclick = async () => {
     busy(true); log([{ level: "info", msg: "Reading Figma…" }], true);
     try { post({ type: "push", bundle: await fetchProject() }); }
-    catch (e) { log([{ level: "error", msg: `Couldn't reach ${server()}: ${e.message}` }]); busy(false); }
+    catch (e) { fetchFailed(e); }
   };
   $("write").onclick = async () => {
     busy(true);
     try {
-      const res = await fetch(server() + "/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(pending) });
+      const res = await fetch(SERVER + "/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(pending) });
       const out = await res.json();
       if (!res.ok) throw new Error(out.error || res.status);
       log([{ level: "info", msg: `Wrote ${out.written.length} files.` }]);
@@ -104,7 +109,6 @@
   onmessage = (e) => {
     const msg = e.data.pluginMessage;
     if (!msg) return;
-    if (msg.type === "settings") $("server").value = msg.server;
     if (msg.type === "pulled" || msg.type === "failed") { log(msg.log); log([{ level: "info", msg: msg.type === "pulled" ? "Done." : "Failed." }]); busy(false); }
     if (msg.type === "confirm-pull") {
       busy(false);
