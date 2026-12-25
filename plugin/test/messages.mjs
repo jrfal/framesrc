@@ -51,6 +51,18 @@ check(r.type === "confirm-pull" && r.files.length === 0 && r.dropped?.length ===
 r = await send({ type: "pull", bundle, force: true });
 const relabel = byId(byId(byId(screens.children[0], "card-ada")[0], "follow")[0], "label")[0];
 check(r.type === "pulled" && relabel.characters === "Follow", `forced pull resets the override (${relabel?.characters})`);
+// real Figma can report a fixed size as overridden when it was only set to the value it had: nothing to save
+const follow = byId(byId(screens.children[0], "card-ada")[0], "follow")[0];
+follow._base.height = JSON.stringify(follow.height + 1); // the mock reports fields that differ from _base
+const reported = screens.children[0].findAll((n) => n.type === "INSTANCE").some((i) => i.overrides.some((o) => o.id === follow.id && o.overriddenFields.includes("height")));
+r = await send({ type: "push", bundle });
+check(reported && follow.layoutSizingVertical === "FIXED" && r.changes.dropped.length === 0,
+  `push ignores a size override that equals the source's size (${r.changes.dropped})`);
+follow._base.height = JSON.stringify(follow.height);
+follow.resize(follow.width, 50);
+r = await send({ type: "push", bundle });
+check(r.changes.dropped.some((m) => m.includes('"follow" has height')), `push still reports a size override that differs from the source's (${r.changes.dropped})`);
+r = await send({ type: "pull", bundle, force: true });
 
 // files that changed in the repo since the last pull aren't Figma edits: pull goes through and updates Figma
 const changed = structuredClone(bundle);

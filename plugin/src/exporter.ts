@@ -425,19 +425,32 @@ async function checkOverrides(i: InstanceNode, d: Obj, ctx: ExportCtx, filled = 
     while (owner && owner.type !== "INSTANCE") owner = owner.parent;
     const refs = owner === i ? (n as SceneNode).componentPropertyReferences ?? {} : {};
     const allowed = new Set(Object.keys(refs).flatMap((r) => PROP_FIELDS[r] ?? []));
-    const fields = o.overriddenFields.filter((f) => {
-      if (IGNORED_OVERRIDES.has(f) || allowed.has(f)) return false;
+    const fields: string[] = [];
+    for (const f of o.overriddenFields) {
+      if (IGNORED_OVERRIDES.has(f) || allowed.has(f)) continue;
       // a hug or fill layer's size follows its content and container
       const sizing = f === "width" ? "layoutSizingHorizontal" : f === "height" ? "layoutSizingVertical" : undefined;
-      if (sizing && sizing in n && (n as FrameNode)[sizing] !== "FIXED") return false;
-      return true;
-    });
+      if (sizing && sizing in n && (n as FrameNode)[sizing] !== "FIXED") continue;
+      if ((f === "width" || f === "height") && (await sameSizeAsSource(n, f))) continue;
+      fields.push(f);
+    }
     if (!fields.length) continue;
     const layer = getData<string>(n, "id") ?? n.name;
     const msg = `${ctx.where}>${d.id}: layer "${layer}" has ${fields.join(", ")} changed directly, not through a prop of "${d.component}"; that isn't saved to the file (add a prop to the component, or reset the override)`;
     ctx.log.warn(msg);
     ctx.dropped.push(msg);
   }
+}
+// Figma can report a size as overridden when it was only set to the value it already had (seen in real Figma
+// for an instance placed in another instance's slot). A size equal to the source's has nothing to save.
+async function sameSizeAsSource(n: SceneNode, f: "width" | "height"): Promise<boolean> {
+  let src: BaseNode | null = null;
+  if (n.type === "INSTANCE") src = await n.getMainComponentAsync();
+  else {
+    const m = n.id.match(/;([^;]+)$/); // a layer inside an instance: "I<instance>;<source>"
+    if (m) src = await figma.getNodeByIdAsync(m[1]);
+  }
+  return !!src && f in src && Math.abs((src as FrameNode)[f] - (n as FrameNode)[f]) < 0.01;
 }
 const isBoolOptions = (o?: string[]) => !!o && o.length === 2 && o.includes("true") && o.includes("false");
 

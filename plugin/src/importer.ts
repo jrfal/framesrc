@@ -223,6 +223,8 @@ function applySizing(node: SceneNode, d: DNode, parent: BaseNode, ctx: Ctx) {
 }
 function resize(node: SceneNode, axis: "width" | "height", value: number) {
   const n = node as FrameNode;
+  // don't touch a size that's already right: Figma can record even that as an override in an instance's slot
+  if (Math.abs(n[axis] - Math.max(value, 0.01)) < 0.01) return;
   const w = axis === "width" ? value : n.width, h = axis === "height" ? value : n.height;
   n.resize(Math.max(w, 0.01), Math.max(h, 0.01));
 }
