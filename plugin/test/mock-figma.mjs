@@ -306,7 +306,7 @@ class Vector extends Base { constructor() { super("VECTOR"); geometry(this); } }
 class Section extends Parent { constructor() { super("SECTION"); this.name = "Section"; } }
 
 class Page extends Parent {
-  constructor(name) { super("PAGE"); this.name = name; }
+  constructor(name) { super("PAGE"); this.name = name; this.selection = []; }
   async loadAsync() {}
 }
 
@@ -379,6 +379,10 @@ export function installFigma({ library = [] } = {}) {
   globalThis.figma = {
     mixed, root,
     currentPage: first,
+    // events: tests fire them with figma._emit("selectionchange")
+    _handlers: {},
+    on: (ev, fn) => { (figma._handlers[ev] ??= []).push(fn); },
+    _emit: (ev) => { for (const fn of figma._handlers[ev] ?? []) fn(); },
     createPage: () => { const p = new Page("Page"); root.appendChild(p); return p; },
     createSection: () => { const s = new Section(); figma.currentPage.appendChild(s); return s; },
     createFrame: () => new Frame(),

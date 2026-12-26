@@ -2,15 +2,24 @@
 
 import type { ProjectBundle } from "./format";
 import { importProject } from "./importer";
-import { exportProject, findPage, PAGE_COMPONENTS, PAGE_SCREENS } from "./exporter";
+import { exportProject } from "./exporter";
+import { findPage, screenFrames, linkFrames, unlinkFrames, selectionInfo, PAGE_COMPONENTS } from "./pages";
 import { Log } from "./log";
 import { pulledBundle } from "./baseline";
 
-figma.showUI(__html__, { width: 440, height: 560, themeColors: true });
+figma.showUI(__html__, { width: 440, height: 600, themeColors: true });
+
+// the UI shows which selected frames sync, and offers to link or unlink them
+const postSelection = () => figma.ui.postMessage({ type: "selection", ...selectionInfo() });
+figma.on("selectionchange", postSelection);
+figma.on("currentpagechange", postSelection);
+postSelection();
 
 type Msg =
   | { type: "pull"; bundle: ProjectBundle; force?: boolean }
   | { type: "push"; bundle: ProjectBundle }
+  | { type: "link" }
+  | { type: "unlink" }
   | { type: "notify"; text: string; error?: boolean };
 
 figma.ui.onmessage = async (msg: Msg) => {
@@ -20,7 +29,7 @@ figma.ui.onmessage = async (msg: Msg) => {
   try {
     if (msg.type === "pull") {
       // pulling rebuilds designs from the files; don't silently drop Figma edits that weren't pushed
-      if (!msg.force && ((await findPage(PAGE_COMPONENTS)) || (await findPage(PAGE_SCREENS)))) {
+      if (!msg.force && ((await findPage(PAGE_COMPONENTS)) || (await screenFrames()).length)) {
         // compare Figma with what the last pull put there: files that changed in the repo since aren't Figma edits
         const pending = await exportProject(await pulledBundle(msg.bundle), new Log());
         const files = [...Object.keys(pending.json), ...Object.keys(pending.base64)];
@@ -34,6 +43,12 @@ figma.ui.onmessage = async (msg: Msg) => {
     } else if (msg.type === "push") {
       const changes = await exportProject(msg.bundle, log);
       figma.ui.postMessage({ type: "changes", changes, log: log.lines });
+    } else if (msg.type === "link" || msg.type === "unlink") {
+      const sel = figma.currentPage.selection;
+      if (msg.type === "link") await linkFrames(sel, log);
+      else unlinkFrames(sel, log);
+      figma.ui.postMessage({ type: "linked", log: log.lines });
+      postSelection();
     }
   } catch (e) {
     log.error((e as Error).stack ?? String(e));

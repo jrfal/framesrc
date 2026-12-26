@@ -21,13 +21,20 @@ You need [Node.js](https://nodejs.org) 20 or later, the Figma desktop app, and a
 
 2. **Run the plugin in Figma**: install **framesrc** from the Figma Community, open the Figma file you want to sync, and choose **Plugins → framesrc**.
 
-3. **Pull from repo** builds the project in the Figma file: variables and styles from the tokens, components on a **Components** page, and screens on a **Screens** page. You can rename those pages, and move designs into sections.
+3. **Pull from repo** builds the project in the Figma file: variables and styles from the tokens, components on a **Components** page, and screens on a **Screens** page. You can rename those pages, move components into sections, and move screens to any page. Pull updates them where they are.
 
 4. **Edit in Figma**, then **Push to repo**. The plugin lists the files that will change and writes them when you confirm. The server then validates the project and shows the result.
 
 5. **Review and commit** the changes with git, like any other change. Pull again whenever the files change in the repo.
 
 Pull won't silently overwrite Figma edits you haven't pushed: it lists them and asks first.
+
+### Choosing which frames sync
+
+A screen in the repo is a frame in Figma, at the top of any page or in a section. Only frames linked to a screen file sync. Pull links the screens it builds. Other frames, like sketches, are never pushed until you link them. The plugin shows whether the selected frames sync:
+
+- **Sync selected frames** links them. Each becomes `screens/<name>.json` on the next push, named after the layer: "Settings / Profile" becomes `screens/settings/profile.json`. If the name is taken, a number is added.
+- **Stop syncing** unlinks the selected screens. Their files stay in the repo, and pull won't add them to this Figma file again. To sync one again, select a frame with the same name, choose **Sync selected frames**, and pull.
 
 ### Troubleshooting
 
@@ -73,7 +80,7 @@ The manifest allows network access to `http://localhost:4400` only, and the UI a
 | component with enum props (or booleans that drive variants) | component set, one variant per combination |
 | `string` / `boolean` / `component` props | TEXT / BOOLEAN / INSTANCE_SWAP component properties |
 | `{props.x}` on `text`, `visible`, instance `component` | component property references |
-| screen | top-level frame on the **Screens** page |
+| screen | linked frame, at the top of any page or in a section (new ones go on the **Screens** page) |
 | `box` | frame (row/column → auto layout, grid → grid layout) |
 | `text`, `image`, `vector`, `instance` | text, rectangle with image fill, SVG frame, instance |
 | token references on sizes, spacing, radius, colors | bound variables |
@@ -89,7 +96,7 @@ As a result:
 
 - Untouched designs produce no diff, even where the mapping is lossy (`align: "stretch"`, a root `width: "fill"`, `{props.avatar}` on an image, `rem` units, number props).
 - Edits come through as small, targeted diffs. Change a gap in Figma and only that value changes in the file. A gap you set to a raw value becomes a number, and one you bind to a variable becomes a token reference.
-- New nodes created in Figma get ids generated from their layer names. New components and screens get new files.
+- New nodes created in Figma get ids generated from their layer names. New components and linked screens get new files.
 
 Variant components are exported as diffs against the default variant, so the file keeps its patch format.
 

@@ -2,7 +2,7 @@
 // not with the incoming files: a file that changed in the repo isn't an unpushed Figma edit.
 import type { DesignFile, ProjectBundle } from "./format";
 import { getData, setData, type PluginDataMixinLike } from "./util";
-import { PAGE_COMPONENTS, PAGE_SCREENS, findPage, topNodes } from "./exporter";
+import { PAGE_COMPONENTS, findPage, topNodes, screenFrames } from "./pages";
 
 // plugin data entries are capped at 100 kB; a bigger file isn't remembered, and the check falls back to the incoming file
 const MAX = 90_000;
@@ -27,17 +27,14 @@ export async function pulledBundle(bundle: ProjectBundle): Promise<ProjectBundle
     if (t !== undefined) tokens[p] = t;
   }
   const designs: Record<string, DesignFile> = { ...bundle.designs };
-  for (const name of [PAGE_COMPONENTS, PAGE_SCREENS]) {
-    const page = await findPage(name);
-    if (!page) continue;
-    await page.loadAsync();
-    for (const top of topNodes(page)) {
-      const pulled = getData<{ path: string; file: DesignFile }>(top, "pulled");
-      if (!pulled) continue;
-      // the repo may have renamed the file; key by name, which is what the export matches on
-      for (const [p, d] of Object.entries(designs)) if (d.name === pulled.file.name && p !== pulled.path) delete designs[p];
-      designs[pulled.path] = pulled.file;
-    }
+  const compPage = await findPage(PAGE_COMPONENTS);
+  if (compPage) await compPage.loadAsync();
+  for (const top of [...(compPage ? topNodes(compPage) : []), ...(await screenFrames())]) {
+    const pulled = getData<{ path: string; file: DesignFile }>(top, "pulled");
+    if (!pulled) continue;
+    // the repo may have renamed the file; key by name, which is what the export matches on
+    for (const [p, d] of Object.entries(designs)) if (d.name === pulled.file.name && p !== pulled.path) delete designs[p];
+    designs[pulled.path] = pulled.file;
   }
   return { ...bundle, tokens, designs };
 }

@@ -13,6 +13,7 @@
   .hint { color: var(--figma-color-text-secondary, #666); margin: 0; }
   #changes { display: none; border: 1px solid var(--figma-color-border, #ddd); border-radius: 6px; padding: 8px; }
   #changes ul { margin: 6px 0 8px; padding-left: 16px; max-height: 120px; overflow: auto; font-family: ui-monospace, monospace; }
+  #sel { border: 1px solid var(--figma-color-border, #ddd); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
   #log { flex: 1; overflow: auto; margin: 0; padding: 8px; border-radius: 6px; background: var(--figma-color-bg-secondary, #f5f5f5); font: 11px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
   .warn { color: var(--figma-color-text-warning, #b86200); }
   .error { color: var(--figma-color-text-danger, #d22); }
@@ -24,6 +25,10 @@
   <div class="row">
     <button id="pull" class="primary">Pull from repo</button>
     <button id="push">Push to repo…</button>
+  </div>
+  <div id="sel">
+    <p id="sel-text" class="hint"></p>
+    <div class="row"><button id="link">Sync selected frames</button><button id="unlink">Stop syncing</button></div>
   </div>
   <div id="changes">
     <strong id="changes-title"></strong>
@@ -104,11 +109,26 @@
     } catch (e) { log([{ level: "error", msg: `Write failed: ${e.message}` }]); }
     $("changes").style.display = "none"; pending = null; busy(false);
   };
+  $("link").onclick = () => post({ type: "link" });
+  $("unlink").onclick = () => post({ type: "unlink" });
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  function showSelection({ synced, linkable, other }) {
+    const parts = [];
+    if (synced.length) parts.push(`Syncs to ${synced.map((n) => `screens/${n}.json`).join(", ")}.`);
+    if (linkable) parts.push(`${plural(linkable, "frame")} not synced.`);
+    if (other) parts.push(`${plural(other, "layer")} can't be ${other === 1 ? "a screen" : "screens"}: only frames at the top of a page or in a section can.`);
+    $("sel-text").textContent = parts.length ? parts.join(" ") : "Select frames on any page to sync them as screens.";
+    $("link").disabled = !linkable;
+    $("unlink").disabled = !synced.length;
+  }
+  showSelection({ synced: [], linkable: 0, other: 0 });
   $("cancel").onclick = () => { $("changes").style.display = "none"; pending = null; };
 
   onmessage = (e) => {
     const msg = e.data.pluginMessage;
     if (!msg) return;
+    if (msg.type === "selection") showSelection(msg);
+    if (msg.type === "linked") log(msg.log, true);
     if (msg.type === "pulled" || msg.type === "failed") { log(msg.log); log([{ level: "info", msg: msg.type === "pulled" ? "Done." : "Failed." }]); busy(false); }
     if (msg.type === "confirm-pull") {
       busy(false);

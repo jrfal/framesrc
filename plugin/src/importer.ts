@@ -7,7 +7,8 @@ import type { DesignFile, DNode, ProjectBundle, Dim, Paint, PropDef, Spacing, Ra
 import { childList } from "./format";
 import { getData, setData, isRef, refPath, isPropRef, propName, dtcgColorToRGBA, dtcgDimToPx, parseHex, clone, instanceSlotFrames } from "./util";
 import { importTokens, TokenIndex, fontFor, shadowToEffects } from "./tokens";
-import { deriveNode, deriveFileProps, setLibraryNames, findPage, topNodes, PAGE_COMPONENTS, PAGE_SCREENS, PAGE_LIBRARIES } from "./exporter";
+import { deriveNode, deriveFileProps, setLibraryNames } from "./exporter";
+import { findPage, topNodes, pageOf, screenFrames, unsynced, PAGE_COMPONENTS, PAGE_SCREENS, PAGE_LIBRARIES } from "./pages";
 import { allDesigns, allTokenFiles, figmaKeyOf, resolveName, type DesignEntry, type ProjectRef } from "./libraries";
 import { Log } from "./log";
 import { rememberDesign, rememberTokens } from "./baseline";
@@ -598,14 +599,12 @@ async function buildComponent(e: DesignEntry, page: PageNode, ctx0: BaseCtx) {
   return top;
 }
 
-async function buildScreen(e: DesignEntry, page: PageNode, ctx0: BaseCtx) {
+// a screen is rebuilt in its linked frame, wherever that is; a new one goes on `page`
+async function buildScreen(e: DesignEntry, existing: FrameNode | undefined, page: PageNode, ctx0: BaseCtx) {
   const d = e.d;
   const ctx: Ctx = { ...ctx0, design: d, key: e.key, project: e.project, props: {}, pending: [], positions: [], snapshots: [], where: e.key };
-  let frame = topNodes(page).find((n) => getData(n, "design") === d.name) as FrameNode | undefined;
-  if (frame && frame.type !== "FRAME") { frame.remove(); frame = undefined; }
-  const isNew = !frame;
-  frame ??= figma.createFrame();
-  if (isNew) page.appendChild(frame);
+  let frame = existing;
+  if (!frame) { frame = figma.createFrame(); page.appendChild(frame); }
   for (const c of [...frame.children]) c.remove();
   await build(d.root, page, ctx, frame);
   frame.name = d.name;
@@ -729,7 +728,6 @@ export async function importProject(bundle: ProjectBundle, log: Log) {
 
   const own = [...designs.values()].filter((e) => !e.project.key);
   const compPage = await getPage(PAGE_COMPONENTS);
-  const screenPage = await getPage(PAGE_SCREENS);
 
   // library components: linked from the Figma library, or copied (never pushed back: the page isn't exported)
   const copies = new Set<string>();
@@ -761,14 +759,23 @@ export async function importProject(bundle: ProjectBundle, log: Log) {
       rememberDesign(node, pathOf.get(e.d.name)!, e.d);
     } catch (err) { log.error(`${e.key}: ${(err as Error).message}`); }
   }
+  // screens: rebuilt in their linked frames on any page; new ones go on the Screens page, unless this file stopped syncing them
+  const frames = new Map((await screenFrames()).map((f) => [getData<string>(f, "design")!, f]));
+  const off = new Set(unsynced());
+  let screenPage: PageNode | undefined;
+  const skipped: string[] = [];
   for (const e of own.filter((x) => x.d.kind === "screen")) {
+    const existing = frames.get(e.d.name);
+    if (!existing && off.has(e.d.name)) { skipped.push(e.d.name); continue; }
     try {
-      const node = await buildScreen(e, screenPage, base);
-      placeNew(screenPage, node, "x");
+      const page = existing ? pageOf(existing) : (screenPage ??= await getPage(PAGE_SCREENS));
+      const node = await buildScreen(e, existing, page, base);
+      placeNew(page, node, "x");
       rememberDesign(node, pathOf.get(e.d.name)!, e.d);
     }
     catch (err) { log.error(`${e.key}: ${(err as Error).message}`); }
   }
+  if (skipped.length) log.info(`not pulled, since this file stopped syncing them: ${skipped.join(", ")}. To sync one again, select a frame with its name and use Sync selected frames, then pull`);
   const libs = linked + copies.size ? `, ${linked} library components linked, ${copies.size} copied` : "";
   log.info(`imported ${idx.variables.size} variables, ${idx.textStyles.size + idx.effectStyles.size} styles, ${own.length} designs${libs}`);
 }

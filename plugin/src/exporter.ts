@@ -7,37 +7,9 @@ import { getData, setData, toHex, deepEqual, clone, slug, round2, styleNameToWei
 import { exportTokens } from "./tokens";
 import { Log } from "./log";
 import { allDesigns, figmaKeyOf } from "./libraries";
+import { PAGE_COMPONENTS, topNodes, findPage, screenFrames, unsynced } from "./pages";
 
-export const PAGE_COMPONENTS = "Components";
-export const PAGE_SCREENS = "Screens";
-export const PAGE_LIBRARIES = "Libraries"; // local copies of library components; never exported
-
-/** The nodes a page syncs: its top-level nodes, and those inside sections (Figma's way to group frames on a page). */
-export function topNodes(parent: { readonly children: readonly SceneNode[] }): SceneNode[] {
-  return parent.children.flatMap((n) => (n.type === "SECTION" ? topNodes(n) : [n]));
-}
-
-/**
- * A page the plugin syncs, which pull marks with plugin data `page` so it can be renamed. Pages from pulls before
- * the mark existed: the one with this name holding designs of its kind, then any page holding them, then the name.
- */
-export async function findPage(name: string): Promise<PageNode | undefined> {
-  const pages = figma.root.children;
-  const marked = pages.find((p) => getData(p, "page") === name);
-  if (marked) return marked;
-  const unmarked = pages.filter((p) => !getData(p, "page"));
-  const kind = name === PAGE_COMPONENTS ? "component" : name === PAGE_SCREENS ? "screen" : undefined;
-  if (kind) {
-    const holding: PageNode[] = [];
-    for (const p of unmarked) {
-      await p.loadAsync();
-      if (topNodes(p).some((n) => getData(n, "kind") === kind && !getData(n, "library"))) holding.push(p);
-    }
-    const found = holding.find((p) => p.name === name) ?? holding[0];
-    if (found) return found;
-  }
-  return unmarked.find((p) => p.name === name);
-}
+export { PAGE_COMPONENTS, PAGE_SCREENS, PAGE_LIBRARIES, topNodes, findPage } from "./pages";
 
 // Figma component key -> global design name, for components linked from a published library. Remote
 // components can't hold this plugin's data, so their names come from the keys recorded in library files.
@@ -780,26 +752,28 @@ export async function exportProject(bundle: ProjectBundle, log: Log): Promise<Fi
   // designs
   const byName = new Map(Object.entries(bundle.designs).map(([p, d]) => [d.name, { path: p, d }]));
   const seen = new Set<string>();
-  for (const [pageName, kind] of [[PAGE_COMPONENTS, "component"], [PAGE_SCREENS, "screen"]] as const) {
-    const page = await findPage(pageName);
-    if (!page) continue;
-    await page.loadAsync();
-    for (const top of topNodes(page)) {
-      const ok = kind === "component" ? top.type === "COMPONENT" || top.type === "COMPONENT_SET" : top.type === "FRAME";
-      if (!ok) continue;
-      const name = getData<string>(top, "design") ?? slug(top.name);
-      if (seen.has(name)) { log.warn(`two Figma nodes sync to "${name}"; skipping the second`); continue; }
-      seen.add(name);
-      const prev = byName.get(name);
-      try {
-        const file = await exportDesign(top, prev?.d, ctx);
-        const path = prev?.path ?? `${kind === "component" ? "components" : "screens"}/${name}.json`;
-        if (!prev) { setData(top, "design", name); log.info(`new ${kind} "${name}" -> ${path}`); }
-        if (!deepEqual(file, prev?.d)) changes.json[path] = file;
-      } catch (e) { log.error(`${name}: ${(e as Error).message}`); }
-    }
+  // components: everything on the Components page; screens: the frames linked to screen files, on any page
+  const tops: [SceneNode, DesignFile["kind"]][] = [];
+  const compPage = await findPage(PAGE_COMPONENTS);
+  if (compPage) {
+    await compPage.loadAsync();
+    for (const top of topNodes(compPage)) if (top.type === "COMPONENT" || top.type === "COMPONENT_SET") tops.push([top, "component"]);
   }
-  for (const name of byName.keys()) if (!seen.has(name)) log.warn(`"${name}" is in the repo but not in Figma; not deleted (remove the file by hand if intended)`);
+  for (const f of await screenFrames()) tops.push([f, "screen"]);
+  for (const [top, kind] of tops) {
+    const name = getData<string>(top, "design") ?? slug(top.name);
+    if (seen.has(name)) { log.warn(`two Figma nodes sync to "${name}"; skipping the second`); continue; }
+    seen.add(name);
+    const prev = byName.get(name);
+    try {
+      const file = await exportDesign(top, prev?.d, ctx);
+      const path = prev?.path ?? `${kind === "component" ? "components" : "screens"}/${name}.json`;
+      if (!prev) { setData(top, "design", name); log.info(`new ${kind} "${name}" -> ${path}`); }
+      if (!deepEqual(file, prev?.d)) changes.json[path] = file;
+    } catch (e) { log.error(`${name}: ${(e as Error).message}`); }
+  }
+  const off = new Set(unsynced());
+  for (const name of byName.keys()) if (!seen.has(name) && !off.has(name)) log.warn(`"${name}" is in the repo but not in Figma; not deleted (remove the file by hand if intended)`);
   Object.assign(changes.base64, ctx.assets);
   return changes;
 }
