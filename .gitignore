@@ -22,3 +22,6 @@ npm-debug.log*
 
 # Website output (npm run site)
 site/
+
+# Sample projects
+samples/

@@ -7,6 +7,24 @@ export function getData<T = string>(node: PluginDataMixinLike, key: string): T |
   if (!raw) return undefined;
   try { return JSON.parse(raw) as T; } catch { return raw as unknown as T; }
 }
+/**
+ * A node's own plugin data. Figma lets an instance read its main component's plugin data. Push and pull mark the
+ * instances they store data on (`markOwn`); for an unmarked instance (made in Figma, or pulled by an older
+ * plugin), a value that is also its main component's is inherited, not its own.
+ */
+export async function ownData<T = string>(node: SceneNode, key: string): Promise<T | undefined> {
+  const raw = node.getSharedPluginData(NS, key);
+  if (!raw) return undefined;
+  if (node.type === "INSTANCE" && !getData(node, "own")) {
+    const main = await node.getMainComponentAsync();
+    if (main && main.getSharedPluginData(NS, key) === raw) return undefined;
+  }
+  return getData<T>(node, key);
+}
+/** Marks an instance's plugin data as its own (see ownData). Main components never carry the mark. */
+export function markOwn(node: BaseNode) {
+  if (node.type === "INSTANCE") setData(node, "own", true);
+}
 export function setData(node: PluginDataMixinLike, key: string, value: unknown): void {
   node.setSharedPluginData(NS, key, value === undefined ? "" : JSON.stringify(value));
 }
@@ -39,7 +57,7 @@ export function slotFrames(root: BaseNode, keys: Set<string>, { unbound = false 
   const walk = (n: BaseNode, inInstance: boolean) => {
     for (const c of "children" in n ? (n as ChildrenMixin).children : []) {
       const key = slotKeyOf(c);
-      if (key && keys.has(key)) { out.set(key.split("#")[0], c as FrameNode); continue; }
+      if (key && keys.has(key)) { out.set(figmaPropName(key), c as FrameNode); continue; }
       const recorded = !key && unbound && !inInstance ? getData<string>(c as SceneNode, "slot") : undefined;
       if (recorded) { out.set(recorded, c as FrameNode); continue; }
       walk(c, inInstance || c.type === "INSTANCE");
@@ -53,7 +71,7 @@ export const slotKeyOf = (n: BaseNode): string | undefined =>
   ((n as SceneNode).componentPropertyReferences as Record<string, string> | null | undefined)?.slotContentId;
 // the slot prop a frame places: its SLOT property's name or, with unbound, the name the plugin recorded
 export const slotNameOf = (n: BaseNode, unbound = false): string | undefined =>
-  slotKeyOf(n)?.split("#")[0] ?? (unbound ? getData<string>(n as SceneNode, "slot") : undefined);
+  (slotKeyOf(n) ? figmaPropName(slotKeyOf(n)!) : undefined) ?? (unbound ? getData<string>(n as SceneNode, "slot") : undefined);
 
 // An instance's slot frames, by slot prop name: its copies of its main component's slot frames. A copy is found
 // by id, as Figma names it "I<instance>;…;<source id>", not by its binding, which may differ: a slot this
@@ -138,6 +156,18 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 }
 export const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 export const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The file's prop name for a Figma component property key ("Show image#12:3" -> "showImage"). A prop name is a
+ * letter followed by letters and digits (SPEC.md §8); names pull created are kept as they are.
+ */
+export function figmaPropName(key: string): string {
+  const base = key.split("#")[0];
+  if (/^[a-zA-Z][a-zA-Z0-9]*$/.test(base)) return base;
+  const words = base.split(/[^a-zA-Z0-9]+/).filter(Boolean);
+  const name = words.map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w[0].toLowerCase() + w.slice(1))).join("");
+  return /^[a-zA-Z]/.test(name) ? name : `p${name}`;
+}
 
 export function slug(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "node";

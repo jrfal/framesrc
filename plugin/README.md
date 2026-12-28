@@ -19,7 +19,7 @@ You need [Node.js](https://nodejs.org) 20 or later, the Figma desktop app, and a
 
    It serves the project to the plugin on `http://localhost:4400`. It only listens on your computer, and only writes under `tokens/`, `components/`, `screens/` and `assets/`.
 
-   The folder you serve holds `tokens/`, `components/` and `screens/` directly. In a new repo it can start empty: the server warns, pull has nothing to do, and your first push creates the files from the Figma file. Push saves its local variables, text styles and shadow styles, the components on a page named **Components**, and the frames you link with **Sync selected frames**.
+   The folder you serve holds `tokens/`, `components/` and `screens/` directly. In a new repo it can start empty: the server warns, pull has nothing to do, and your first push creates the files from the Figma file. Push saves its local variables, text styles and shadow styles, the frames you link with **Sync selected frames**, and the components: those on a page named **Components**, plus any component those screens and components use, wherever it is in the file.
 
 2. **Run the plugin in Figma**: install **framesrc** from the Figma Community, open the Figma file you want to sync, and choose **Plugins → framesrc**.
 
@@ -37,6 +37,8 @@ A screen in the repo is a frame in Figma, at the top of any page or in a section
 
 - **Sync selected frames** links them. Each becomes `screens/<name>.json` on the next push, named after the layer: "Settings / Profile" becomes `screens/settings/profile.json`. If the name is taken, a number is added.
 - **Stop syncing** unlinks the selected screens. Their files stay in the repo, and pull won't add them to this Figma file again. To sync one again, select a frame with the same name, choose **Sync selected frames**, and pull.
+
+Components sync without linking. Everything on the **Components** page syncs, and so does any component a synced design uses, on any page. The file name comes from the layer name: "Post card" becomes `components/post-card.json`. Figma property names become prop names: "Show image" becomes `showImage`. Figma keeps its own names when you pull.
 
 ### Troubleshooting
 
@@ -78,7 +80,7 @@ The manifest allows network access to `http://localhost:4400` only, and the UI a
 | color, dimension, number, fontWeight, fontFamily tokens | variables (aliases stay aliases) |
 | typography tokens | text styles |
 | shadow tokens | effect styles |
-| component without enum props | component on the **Components** page |
+| component without enum props | component on the **Components** page, or anywhere a synced design uses it |
 | component with enum props (or booleans that drive variants) | component set, one variant per combination |
 | `string` / `boolean` / `component` props | TEXT / BOOLEAN / INSTANCE_SWAP component properties |
 | `{props.x}` on `text`, `visible`, instance `component` | component property references |

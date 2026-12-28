@@ -5,10 +5,10 @@
 
 import type { DesignFile, DNode, ProjectBundle, Dim, Paint, PropDef, Spacing, Radius, TextRun } from "./format";
 import { childList } from "./format";
-import { getData, setData, isRef, refPath, isPropRef, propName, dtcgColorToRGBA, dtcgDimToPx, parseHex, clone, instanceSlotFrames } from "./util";
+import { getData, setData, isRef, refPath, isPropRef, propName, figmaPropName, markOwn, dtcgColorToRGBA, dtcgDimToPx, parseHex, clone, instanceSlotFrames } from "./util";
 import { importTokens, TokenIndex, fontFor, shadowToEffects } from "./tokens";
 import { deriveNode, deriveFileProps, setLibraryNames } from "./exporter";
-import { findPage, topNodes, pageOf, screenFrames, unsynced, PAGE_COMPONENTS, PAGE_SCREENS, PAGE_LIBRARIES } from "./pages";
+import { findPage, topNodes, pageOf, screenFrames, componentNodes, unsynced, PAGE_COMPONENTS, PAGE_SCREENS, PAGE_LIBRARIES } from "./pages";
 import { allDesigns, allTokenFiles, figmaKeyOf, resolveName, type DesignEntry, type ProjectRef } from "./libraries";
 import { Log } from "./log";
 import { rememberDesign, rememberTokens } from "./baseline";
@@ -107,6 +107,7 @@ async function build(d: DNode, parent: BaseNode & ChildrenMixin, ctx: Ctx, targe
 
   node.name = d.name ?? d.id;
   setData(node, "id", d.id);
+  markOwn(node);
   node.visible = visible;
   if (isPropRef(d.visible)) ctx.pending.push({ node, field: "visible", prop: propName(d.visible) });
   if (d.opacity !== undefined && "opacity" in node) node.opacity = d.opacity;
@@ -440,7 +441,7 @@ async function createInstance(d: DNode, ctx: Ctx): Promise<InstanceNode | null> 
   // non-variant props
   const set: Record<string, string | boolean> = {};
   for (const [key, def] of Object.entries(inst.componentProperties)) {
-    const base = key.split("#")[0];
+    const base = figmaPropName(key);
     if (def.type === "VARIANT" || !(base in props)) continue;
     const pdef = comp.props?.[base];
     if (def.type === "INSTANCE_SWAP") {
@@ -476,8 +477,14 @@ function combos(d: DesignFile): Record<string, string>[] {
 }
 function pickVariant(set: ComponentSetNode, d: DesignFile, props: Record<string, unknown>): ComponentNode {
   const combo = Object.fromEntries(variantProps(d).map((k) => [k, String(props[k])]));
-  const wanted = variantName(combo);
-  return (set.children.find((c) => c.name === wanted) as ComponentNode) ?? set.defaultVariant;
+  return (set.children.find((c) => isVariant(c, combo)) as ComponentNode) ?? set.defaultVariant;
+}
+// whether a variant is this combination of prop values. Its Figma property names may differ from the file's
+// prop names ("Show image" for showImage) when the component was made in Figma: they match through figmaPropName.
+function isVariant(c: SceneNode, combo: Record<string, string>): boolean {
+  const vp = c.type === "COMPONENT" ? c.variantProperties ?? {} : {};
+  const entries = Object.entries(vp);
+  return entries.length === Object.keys(combo).length && entries.every(([k, v]) => combo[figmaPropName(k)] === v);
 }
 // base tree with the matching variant patches applied (same rules as the renderer)
 export function applyVariants(d: DesignFile, props: Record<string, unknown>): DNode {
@@ -494,9 +501,9 @@ export function applyVariants(d: DesignFile, props: Record<string, unknown>): DN
 
 type BaseCtx = Omit<Ctx, "design" | "key" | "project" | "props" | "pending" | "positions" | "snapshots" | "where">;
 
-async function buildComponent(e: DesignEntry, page: PageNode, ctx0: BaseCtx) {
+// existing: the component already in the file, rebuilt in place (default: the one on `page`)
+async function buildComponent(e: DesignEntry, page: PageNode, ctx0: BaseCtx, existing = topNodes(page).find((n) => getData(n, "design") === e.key) as ComponentNode | ComponentSetNode | undefined) {
   const d = e.d;
-  const existing = topNodes(page).find((n) => getData(n, "design") === e.key) as ComponentNode | ComponentSetNode | undefined;
   const hasVariants = variantProps(d).length > 0;
   const ctx: Ctx = { ...ctx0, design: d, key: e.key, project: e.project, props: {}, pending: [], positions: [], snapshots: [], where: e.key };
   let top: ComponentNode | ComponentSetNode;
@@ -515,24 +522,27 @@ async function buildComponent(e: DesignEntry, page: PageNode, ctx0: BaseCtx) {
     let set = existing?.type === "COMPONENT_SET" ? existing : undefined;
     if (existing && !set) { ctx.log.warn(`${d.name}: now has variants; recreating as a component set`); existing.remove(); }
     const made: ComponentNode[] = [];
-    const keep = new Set<string>();
+    const keep = new Set<SceneNode>();
+    // a new variant is named with the set's own property names where it has them ("Show image" for showImage)
+    const figmaNames = new Map(Object.entries(set?.componentPropertyDefinitions ?? {}).filter(([, v]) => v.type === "VARIANT").map(([k]) => [figmaPropName(k), k]));
     for (const combo of combos(d)) {
-      const name = variantName(combo);
-      keep.add(name);
-      let comp = set?.children.find((c) => c.name === name) as ComponentNode | undefined;
+      const name = variantName(Object.fromEntries(Object.entries(combo).map(([k, v]) => [figmaNames.get(k) ?? k, v])));
+      let comp = set?.children.find((c) => isVariant(c, combo)) as ComponentNode | undefined;
+      const kept = comp?.name; // an existing variant keeps its name, so Figma's property names stay as they are
       if (!comp) { comp = figma.createComponent(); (set ?? page).appendChild(comp); made.push(comp); }
+      keep.add(comp);
       for (const c of [...comp.children]) c.remove();
       ctx.props = { ...defaultsOf(d), ...combo };
       for (const [k, v] of Object.entries(combo)) if (d.props![k].type === "boolean") ctx.props[k] = v === "true";
       ctx.where = `${e.key} [${name}]`;
       await build(applyVariants(d, ctx.props), page, ctx, comp);
-      comp.name = name;
+      comp.name = kept ?? name;
     }
     if (!set) set = figma.combineAsVariants(made, page);
-    if (set) for (const c of [...set.children]) if (!keep.has(c.name)) c.remove();
+    if (set) for (const c of [...set.children]) if (!keep.has(c)) c.remove();
     // default variant first (Figma treats the first child as default)
-    const defaultName = variantName(Object.fromEntries(variantProps(d).map((k) => [k, String(d.props![k].default)])));
-    const def = set.children.find((c) => c.name === defaultName);
+    const defaultCombo = Object.fromEntries(variantProps(d).map((k) => [k, String(d.props![k].default)]));
+    const def = set.children.find((c) => isVariant(c, defaultCombo));
     if (def) set.insertChild(0, def);
     set.layoutMode = "HORIZONTAL";
     set.itemSpacing = 24;
@@ -553,7 +563,7 @@ async function buildComponent(e: DesignEntry, page: PageNode, ctx0: BaseCtx) {
   const figmaType = (p: PropDef): ComponentPropertyType | null =>
     p.type === "string" ? "TEXT" : p.type === "boolean" ? "BOOLEAN" : p.type === "component" ? "INSTANCE_SWAP" : p.type === "slot" ? "SLOT" : null;
   for (const [key, def] of Object.entries(defs)) {
-    const base = key.split("#")[0];
+    const base = figmaPropName(key);
     const p = d.props?.[base];
     if (def.type === "VARIANT") continue;
     if (!p || vprops.has(base) || figmaType(p) !== def.type) top.deleteComponentProperty(key);
@@ -751,11 +761,14 @@ export async function importProject(bundle: ProjectBundle, log: Log) {
     for (const n of topNodes(libPage)) if (getData(n, "library") && !copies.has(getData<string>(n, "design") ?? "")) n.remove();
   }
 
+  // own components: rebuilt where they are (the Components page, or another page push found them on); new ones go on the Components page
+  const comps = new Map((await componentNodes()).map((c) => [getData<string>(c, "design") ?? "", c]));
   for (const e of order(own.filter((x) => x.d.kind === "component"), designs, log)) {
     try {
-      const node = await buildComponent(e, compPage, base);
+      const existing = comps.get(e.key);
+      const node = await buildComponent(e, existing ? pageOf(existing) : compPage, base, existing);
       registry.set(e.key, node);
-      placeNew(compPage, node, "y");
+      if (!existing) placeNew(compPage, node, "y");
       rememberDesign(node, pathOf.get(e.d.name)!, e.d);
     } catch (err) { log.error(`${e.key}: ${(err as Error).message}`); }
   }

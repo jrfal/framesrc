@@ -53,6 +53,7 @@ class Parent extends Base {
   appendChild(n) { this._canAdd(); if (n.parent) n.parent.children.splice(n.parent.children.indexOf(n), 1); n.parent = this; this.children.push(n); }
   insertChild(i, n) { this._canAdd(); if (n.parent) n.parent.children.splice(n.parent.children.indexOf(n), 1); n.parent = this; this.children.splice(i, 0, n); }
   findAll(fn) { const out = []; const walk = (n) => { for (const c of n.children ?? []) { if (fn(c)) out.push(c); walk(c); } }; walk(this); return out; }
+  findAllWithCriteria({ types }) { return this.findAll((n) => !types || types.includes(n.type)); }
 }
 
 const geometry = (o) => Object.assign(o, {
@@ -98,7 +99,7 @@ class Frame extends Parent {
   get gridColumnCount() { return this.gridColumnSizes.length; }
   set gridRowCount(n) { this.gridRowSizes = Array.from({ length: n }, () => ({ type: "FLEX", value: 1 })); }
   get gridRowCount() { return this.gridRowSizes.length; }
-  async exportAsync() { return `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${this.name} --></svg>`; }
+  async exportAsync() { return `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${this._svg ?? this.name} --></svg>`; } // tests set _svg for the shape
 }
 radiusProps(Frame.prototype);
 
@@ -226,6 +227,8 @@ class Instance extends Frame {
     this.applyValues();
   }
   async getMainComponentAsync() { return this.main; }
+  // like Figma: an instance reads its main component's plugin data where it has none of its own
+  getSharedPluginData(ns, k) { return this._data[`${ns}:${k}`] ?? this.main.getSharedPluginData(ns, k); }
 }
 
 // Text styles can differ per character, as in Figma: node-level fields read figma.mixed when ranges differ,
@@ -300,7 +303,10 @@ for (const f of TEXT_FIELDS) Object.defineProperty(Text.prototype, f, {
 
 class Rect extends Base { constructor() { super("RECTANGLE"); geometry(this); delete this.strokeWeight; } }
 radiusProps(Rect.prototype);
-class Vector extends Base { constructor() { super("VECTOR"); geometry(this); } }
+class Vector extends Base {
+  constructor() { super("VECTOR"); geometry(this); }
+  async exportAsync() { return `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${this._svg ?? this.name} --></svg>`; } // tests set _svg for the shape
+}
 
 // a section groups top-level frames on a page; like Figma, it has no auto layout
 class Section extends Parent { constructor() { super("SECTION"); this.name = "Section"; } }
@@ -389,6 +395,7 @@ export function installFigma({ library = [] } = {}) {
     createComponent: () => new Component(),
     createText: () => new Text(),
     createRectangle: () => new Rect(),
+    createVector: () => new Vector(),
     createNodeFromSvg: (svg) => {
       const f = new Frame(); f.fills = [];
       const v = new Vector();

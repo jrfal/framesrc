@@ -3,11 +3,11 @@
 
 import type { DesignFile, DNode, PropDef, ProjectBundle, FileChanges, Dim } from "./format";
 import { NODE_KEY_ORDER, DEFAULTS, LAYOUT_DEFAULTS, BORDER_DEFAULTS, childList } from "./format";
-import { getData, setData, toHex, deepEqual, clone, slug, round2, styleNameToWeight, figmaNameToToken, slotFrames, slotNameOf, slotKeysOf, slotKeyOf, instanceSlotFrames } from "./util";
+import { getData, setData, toHex, deepEqual, clone, slug, round2, styleNameToWeight, figmaNameToToken, figmaPropName, ownData, markOwn, slotFrames, slotNameOf, slotKeysOf, slotKeyOf, instanceSlotFrames } from "./util";
 import { exportTokens } from "./tokens";
 import { Log } from "./log";
 import { allDesigns, figmaKeyOf } from "./libraries";
-import { PAGE_COMPONENTS, topNodes, findPage, screenFrames, unsynced } from "./pages";
+import { componentNodes, pageOf, screenFrames, unsynced } from "./pages";
 
 export { PAGE_COMPONENTS, PAGE_SCREENS, PAGE_LIBRARIES, topNodes, findPage } from "./pages";
 
@@ -30,7 +30,9 @@ function designNameOf(n: BaseNode): string | undefined {
 type Obj = Record<string, unknown>;
 // ids: the ids used so far in the tree being exported. reserved: every id the design's layers already carry
 // (all variants of a set), so a new layer never takes an id that a layer later in the tree has.
-interface ExportCtx { log: Log; assets: Record<string, string>; ids: Set<string>; reserved: Set<string>; where: string; dropped: string[] }
+// used: local components the designs use that aren't synced yet, by the name instances refer to them by.
+// idFor: ids a variant's layers take from the default variant's (by Figma node id; exportComponentSet)
+interface ExportCtx { log: Log; assets: Record<string, string>; ids: Set<string>; reserved: Set<string>; where: string; dropped: string[]; used?: Map<string, ComponentNode | ComponentSetNode>; idFor?: Map<string, string> }
 
 // ---------------------------------------------------------------- variable / style refs
 
@@ -72,12 +74,12 @@ export function nodeType(n: SceneNode): DNode["type"] {
 }
 
 export async function deriveNode(n: SceneNode, opts: { snapshot: boolean }, ctx?: ExportCtx): Promise<Obj> {
-  const d: Obj = { id: getData<string>(n, "id"), type: nodeType(n) };
+  const d: Obj = { id: await ownData<string>(n, "id"), type: nodeType(n) };
   if (n.name !== d.id) d.name = n.name;
   if (!n.visible) d.visible = false;
   else d.visible = true;
   const vref = n.componentPropertyReferences?.visible;
-  if (vref) d.visible = `{props.${vref.split("#")[0]}}`;
+  if (vref) d.visible = `{props.${figmaPropName(vref)}}`;
   if ("opacity" in n && n.opacity < 0.999) d.opacity = round2(n.opacity);
 
   await deriveSizing(n, d);
@@ -133,7 +135,7 @@ async function derivePosition(n: SceneNode, d: Obj) {
   else if (c.vertical === "STRETCH") { pos.top = round2(n.y); pos.bottom = bottom; }
   else pos.top = round2(n.y);
   // a child sitting at 0,0 of a layout-less box is just "in flow"
-  if (!isAuto(parent) && (n as FrameNode).layoutPositioning !== "ABSOLUTE" && pos.left === 0 && pos.top === 0 && !getData(n, "absolute")) return;
+  if (!isAuto(parent) && (n as FrameNode).layoutPositioning !== "ABSOLUTE" && pos.left === 0 && pos.top === 0 && !(await ownData(n, "absolute"))) return;
   d.position = pos;
 }
 
@@ -262,10 +264,10 @@ async function deriveText(t: TextNode, d: Obj, ctx?: ExportCtx) {
     }
     if (cref) {
       ctx?.log.warn(`${ctx.where}>${d.id}: text bound to a prop has mixed styles, which the file can't hold; exporting the most used style`);
-      d.text = `{props.${cref.split("#")[0]}}`;
+      d.text = `{props.${figmaPropName(cref)}}`;
     } else d.text = runs.length === 1 && typeof runs[0] === "string" ? runs[0] : runs;
   } else {
-    d.text = cref ? `{props.${cref.split("#")[0]}}` : t.characters;
+    d.text = cref ? `{props.${figmaPropName(cref)}}` : t.characters;
     const style = await styleRef(t.textStyleId as string);
     if (style) d.style = style;
     else {
@@ -295,17 +297,24 @@ async function deriveImage(r: RectangleNode, d: Obj, opts: { snapshot: boolean }
   await deriveFillBorderRadiusShadow(r, d, true);
 }
 
+// FNV-1a, 32 bits, as 8 hex digits
+function hash(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, "0");
+}
+
 async function deriveVector(n: SceneNode, d: Obj, opts: { snapshot: boolean }, ctx?: ExportCtx) {
   const stored = getData<{ src: string | null; path: string | null }>(n, "vector");
   if (stored?.src) d.src = stored.src;
   else if (stored?.path) d.path = stored.path;
   else {
-    const path = `assets/vectors/${slug(String(d.id ?? n.name))}.svg`;
+    // drawn in Figma: named by its content, like images, so different vectors never share a file (ids are only
+    // unique within a design) and the same icon in several variants or designs is one file
+    const svg = await (n as FrameNode).exportAsync({ format: "SVG_STRING" });
+    const path = `assets/vectors/${slug(n.name)}-${hash(svg)}.svg`;
     d.src = path;
-    if (opts.snapshot && ctx) {
-      const svg = await (n as FrameNode).exportAsync({ format: "SVG_STRING" });
-      ctx.assets[path] = figma.base64Encode(Uint8Array.from(unescape(encodeURIComponent(svg)), (c) => c.charCodeAt(0)));
-    }
+    if (opts.snapshot && ctx) ctx.assets[path] = figma.base64Encode(Uint8Array.from(unescape(encodeURIComponent(svg)), (c) => c.charCodeAt(0)));
   }
   // color: first solid fill / stroke found in the shape
   const shapes = "findAll" in n ? (n as FrameNode).findAll(() => true) : [n];
@@ -325,20 +334,23 @@ async function deriveInstance(i: InstanceNode, d: Obj, ctx?: ExportCtx) {
   if (!main) { ctx?.log.warn(`${ctx.where}>${d.id}: instance has no main component`); return; }
   const owner = main.parent?.type === "COMPONENT_SET" ? main.parent : main;
   d.component = designNameOf(owner) ?? slug(owner.name);
-  if (!designNameOf(owner) && ctx) ctx.log.warn(`${ctx.where}>${d.id}: "${owner.name}" isn't a synced component; referenced as "${d.component}"`);
+  // a local component that isn't synced yet is exported with the design that uses it (exportProject)
+  if (!designNameOf(owner) && ctx?.used && !owner.remote) ctx.used.set(d.component as string, owner);
+  else if (!designNameOf(owner) && ctx) ctx.log.warn(`${ctx.where}>${d.id}: "${owner.name}" isn't a synced component; referenced as "${d.component}"`);
   const sref = i.componentPropertyReferences?.mainComponent;
-  if (sref) d.component = `{props.${sref.split("#")[0]}}`;
+  if (sref) d.component = `{props.${figmaPropName(sref)}}`;
   const defs = owner.componentPropertyDefinitions;
   const fileProps = getData<{ original: Record<string, PropDef> }>(owner, "snapProps")?.original ?? {};
   const props: Obj = {};
   for (const [key, p] of Object.entries(i.componentProperties)) {
-    const base = key.split("#")[0];
+    const base = figmaPropName(key);
     const def = defs[key];
     if (def && p.value === def.defaultValue) continue;
     if (p.type === "INSTANCE_SWAP") {
       const node = await figma.getNodeByIdAsync(String(p.value));
       const o = node?.parent?.type === "COMPONENT_SET" ? node.parent : node;
       props[base] = o ? designNameOf(o) ?? slug((o as SceneNode).name) : String(p.value);
+      useComponent(o, ctx);
     } else if (p.type === "VARIANT" && (fileProps[base]?.type === "boolean" || isBoolOptions(def?.variantOptions))) props[base] = p.value === "true";
     else props[base] = p.value;
   }
@@ -350,7 +362,7 @@ async function deriveInstance(i: InstanceNode, d: Obj, ctx?: ExportCtx) {
     const own = slotKeysOf(owner);
     for (const [base, { frame, main: source }] of instanceSlotFrames(i, main)) {
       const bound = slotKeyOf(frame);
-      if (bound && !own.has(bound)) { props[base] = `{props.${bound.split("#")[0]}}`; filled.add(frame); continue; }
+      if (bound && !own.has(bound)) { props[base] = `{props.${figmaPropName(bound)}}`; filled.add(frame); continue; }
       if (showsDefault(frame, source)) continue;
       const kids: DNode[] = [];
       for (const c of frame.children) kids.push(await exportTree(c, ctx));
@@ -426,10 +438,15 @@ async function sameSizeAsSource(n: SceneNode, f: "width" | "height"): Promise<bo
 }
 const isBoolOptions = (o?: string[]) => !!o && o.length === 2 && o.includes("true") && o.includes("false");
 
-export async function deriveFileProps(top: ComponentNode | ComponentSetNode): Promise<Record<string, PropDef>> {
+// a local component a design names (a swap value or default) that isn't synced yet is exported too (exportProject)
+function useComponent(o: BaseNode | null | undefined, ctx?: ExportCtx) {
+  if (ctx?.used && o && (o.type === "COMPONENT" || o.type === "COMPONENT_SET") && !o.remote && !designNameOf(o)) ctx.used.set(slug(o.name), o);
+}
+
+export async function deriveFileProps(top: ComponentNode | ComponentSetNode, ctx?: ExportCtx): Promise<Record<string, PropDef>> {
   const out: Record<string, PropDef> = {};
   for (const [key, def] of Object.entries(top.componentPropertyDefinitions)) {
-    const name = key.split("#")[0];
+    const name = figmaPropName(key);
     if (def.type === "VARIANT") {
       if (isBoolOptions(def.variantOptions)) out[name] = { type: "boolean", default: def.defaultValue === "true" };
       else out[name] = { type: "enum", values: def.variantOptions ?? [], default: String(def.defaultValue) };
@@ -439,6 +456,7 @@ export async function deriveFileProps(top: ComponentNode | ComponentSetNode): Pr
       const node = await figma.getNodeByIdAsync(String(def.defaultValue));
       const o = node?.parent?.type === "COMPONENT_SET" ? node.parent : node;
       out[name] = { type: "component", default: o ? designNameOf(o) ?? slug((o as SceneNode).name) : "" };
+      useComponent(o, ctx);
     } else if (def.type === "SLOT") out[name] = { type: "slot" }; // its default comes from the slot frame (exportDesign)
     else continue;
     if (def.description) out[name].description = def.description;
@@ -486,17 +504,20 @@ export function normalize(d: Obj, original?: Obj, keyOrder?: Obj): Obj {
 async function exportTree(n: SceneNode, ctx: ExportCtx, isRoot = false): Promise<DNode> {
   const derived = await deriveNode(n, { snapshot: true }, ctx);
   if (isRoot) delete derived.name; // a root's layer name is the design / variant name
-  const snap = getData<{ original: Obj; derived: Obj; keys?: string[] }>(n, "snap");
+  const snap = await ownData<{ original: Obj; derived: Obj; keys?: string[] }>(n, "snap");
   const keyOrder = snap ? Object.fromEntries((snap.keys ?? Object.keys(snap.original)).map((k) => [k, true])) : undefined;
   let d = overlay(derived, snap);
   // a copied layer can carry the plugin data, and so the id, of the layer it was copied from: the first one
   // in the tree keeps the id, later ones get new ids
+  const forced = ctx.idFor?.get(n.id);
+  if (forced && forced !== d.id && !ctx.ids.has(forced)) { d.id = forced; setData(n, "id", forced); markOwn(n); }
   const dup = d.id && ctx.ids.has(d.id as string) ? d.id as string : undefined;
   if (!d.id || dup) {
     let id = slug(n.name), i = 2;
     while (ctx.ids.has(id) || ctx.reserved.has(id)) id = `${slug(n.name)}-${i++}`;
     d.id = id;
     setData(n, "id", id);
+    markOwn(n);
     ctx.reserved.add(id);
     if (dup) ctx.log.warn(`${ctx.where}: layer "${n.name}" has the same id as another layer ("${dup}"), probably because it was copied; it gets the new id "${id}"`);
     else ctx.log.info(`${ctx.where}: new node "${n.name}" -> id "${id}"`);
@@ -533,7 +554,8 @@ function diff(base: Map<string, Obj>, other: Map<string, Obj>, parentOf: Map<str
     if (b.type !== node.type) { ctx.log.warn(`${ctx.where}: node "${id}" is a ${node.type} here but a ${b.type} in the default variant; variants can't change a node's type, so it's skipped`); continue; }
     for (const k of new Set([...Object.keys(b), ...Object.keys(node)])) {
       if (["id", "type", "children", "component"].includes(k) || deepEqual(b[k], node[k])) continue;
-      const v = node[k] !== undefined ? node[k] : DEFAULTS[k];
+      // no fill in this variant: a fully transparent one looks the same, and a patch can set it
+      const v = node[k] !== undefined ? node[k] : k === "fill" ? "#00000000" : DEFAULTS[k];
       if (v === undefined) { ctx.log.warn(`${ctx.where}: variant removes "${k}" from "${id}", which a patch can't express`); continue; }
       (patch[id] ??= {})[k] = v;
     }
@@ -611,6 +633,32 @@ function applyPatch(m: Map<string, Obj>, patch: Record<string, Obj>) {
   for (const [id, ch] of Object.entries(patch)) if (m.has(id)) m.set(id, { ...m.get(id)!, ...ch });
 }
 
+// Ids for a variant's layers from the default variant's layers they match: the variant itself to the default,
+// then children pairwise, by id and then by layer name and type. A layer only takes an id if its own isn't one
+// the default variant uses, so layers pull built (which share ids already) keep theirs.
+function matchVariantIds(base: ComponentNode, variant: ComponentNode): Map<string, string> {
+  const out = new Map<string, string>();
+  const baseIds = new Set([base, ...base.findAll(() => true)].map((n) => getData<string>(n, "id")).filter(Boolean));
+  const pair = (a: SceneNode, b: SceneNode) => {
+    const ida = getData<string>(a, "id"), idb = getData<string>(b, "id");
+    if (ida && ida !== idb && !(idb && baseIds.has(idb))) out.set(b.id, ida);
+    if (a.type === "INSTANCE" || b.type === "INSTANCE" || !("children" in a) || !("children" in b)) return;
+    const left = [...a.children], pairs: [SceneNode, SceneNode][] = [];
+    const rest = b.children.filter((c) => {
+      const i = left.findIndex((x) => getData(x, "id") && getData(x, "id") === getData(c, "id"));
+      if (i < 0) return true;
+      pairs.push([left[i], c]); left.splice(i, 1); return false;
+    });
+    for (const c of rest) {
+      const i = left.findIndex((x) => x.name === c.name && x.type === c.type);
+      if (i >= 0) { pairs.push([left[i], c]); left.splice(i, 1); }
+    }
+    for (const [x, y] of pairs) pair(x, y);
+  };
+  pair(base, variant);
+  return out;
+}
+
 async function exportComponentSet(set: ComponentSetNode, props: Record<string, PropDef>, ctx: ExportCtx) {
   const vprops = Object.entries(set.componentPropertyDefinitions).filter(([, d]) => d.type === "VARIANT").map(([k]) => k);
   const defaults = Object.fromEntries(vprops.map((k) => [k, String(set.componentPropertyDefinitions[k].defaultValue)]));
@@ -619,8 +667,15 @@ async function exportComponentSet(set: ComponentSetNode, props: Record<string, P
   const isDefault = (c: ComponentNode) => vprops.every((k) => comboOf(c)[k] === defaults[k]);
   const baseComp = comps.find(isDefault) ?? set.defaultVariant;
   const trees = new Map<ComponentNode, DNode>();
-  // ctx.reserved covers every variant, so a new layer in one variant doesn't take an id another variant uses
-  for (const c of comps) { ctx.ids = new Set(); ctx.where = `${set.name} [${c.name}]`; trees.set(c, await exportTree(c, ctx, true)); }
+  // ctx.reserved covers every variant, so a new layer in one variant doesn't take an id another variant uses.
+  // The default variant goes first; the others' layers then take the ids of the layers they match in it
+  // (variants made in Figma have their own layers, which would otherwise all look new)
+  for (const c of [baseComp, ...comps.filter((c) => c !== baseComp)]) {
+    ctx.ids = new Set(); ctx.where = `${set.name} [${c.name}]`;
+    ctx.idFor = c === baseComp ? undefined : matchVariantIds(baseComp, c);
+    trees.set(c, await exportTree(c, ctx, true));
+  }
+  ctx.idFor = undefined;
   const whereOf = (c: ComponentNode) => (ctx.where = `${set.name} [${c.name}]`);
   const root = clone(trees.get(baseComp)!);
   for (const c of comps) if (c !== baseComp) { whereOf(c); mergeNew(root, trees.get(c)!, ctx); }
@@ -628,7 +683,7 @@ async function exportComponentSet(set: ComponentSetNode, props: Record<string, P
   const base = flatten(root);
   const parentOf = parents(root);
   const variants: Record<string, Record<string, Obj>> = {};
-  const fmt = (k: string, v: string) => `${k}=${v}`;
+  const fmt = (k: string, v: string) => `${figmaPropName(k)}=${v}`;
   const singles = new Map<string, Record<string, Obj>>();
   for (const c of comps) {
     const changed = vprops.filter((k) => comboOf(c)[k] !== defaults[k]);
@@ -668,7 +723,7 @@ async function exportDesign(top: SceneNode, original: DesignFile | undefined, ct
   }
   if (kind === "component") {
     const comp = top as ComponentNode | ComponentSetNode;
-    const derived = await deriveFileProps(comp);
+    const derived = await deriveFileProps(comp, ctx);
     const snap = getData<{ original: Record<string, PropDef>; derived: Record<string, PropDef> }>(comp, "snapProps");
     const props: Obj = {};
     const names = [...Object.keys(snap?.original ?? {}), ...Object.keys(derived)];
@@ -743,7 +798,7 @@ export async function exportProject(bundle: ProjectBundle, log: Log): Promise<Fi
   varCache.clear();
   setLibraryNames(bundle);
   const changes: FileChanges = { json: {}, base64: {}, dropped: [] };
-  const ctx: ExportCtx = { log, assets: {}, ids: new Set(), reserved: new Set(), where: "", dropped: changes.dropped! };
+  const ctx: ExportCtx = { log, assets: {}, ids: new Set(), reserved: new Set(), where: "", dropped: changes.dropped!, used: new Map() };
 
   // tokens
   const tokenFiles = await exportTokens(bundle.tokens, log);
@@ -752,29 +807,42 @@ export async function exportProject(bundle: ProjectBundle, log: Log): Promise<Fi
   // designs
   const byName = new Map(Object.entries(bundle.designs).map(([p, d]) => [d.name, { path: p, d }]));
   const seen = new Set<string>();
-  // components: everything on the Components page; screens: the frames linked to screen files, on any page
+  // components: everything on the Components page, and components elsewhere that were synced before;
+  // screens: the frames linked to screen files, on any page
   const tops: [SceneNode, DesignFile["kind"]][] = [];
-  const compPage = await findPage(PAGE_COMPONENTS);
-  if (compPage) {
-    await compPage.loadAsync();
-    for (const top of topNodes(compPage)) if (top.type === "COMPONENT" || top.type === "COMPONENT_SET") tops.push([top, "component"]);
-  }
+  for (const c of await componentNodes()) tops.push([c, "component"]);
   for (const f of await screenFrames()) tops.push([f, "screen"]);
-  for (const [top, kind] of tops) {
-    const name = getData<string>(top, "design") ?? slug(top.name);
-    if (seen.has(name)) { log.warn(`two Figma nodes sync to "${name}"; skipping the second`); continue; }
+  const nodeOf = new Map<string, SceneNode>();
+  const exportOne = async (top: SceneNode, kind: DesignFile["kind"], name: string, why = "") => {
     seen.add(name);
+    nodeOf.set(name, top);
     const prev = byName.get(name);
     try {
       const file = await exportDesign(top, prev?.d, ctx);
       const path = prev?.path ?? `${kind === "component" ? "components" : "screens"}/${name}.json`;
-      if (!prev) { setData(top, "design", name); log.info(`new ${kind} "${name}" -> ${path}`); }
+      if (!prev) { setData(top, "design", name); log.info(`new ${kind} "${name}" -> ${path}${why}`); }
       if (!deepEqual(file, prev?.d)) changes.json[path] = file;
     } catch (e) { log.error(`${name}: ${(e as Error).message}`); }
+  };
+  for (const [top, kind] of tops) {
+    const name = getData<string>(top, "design") ?? slug(top.name);
+    if (seen.has(name)) { log.warn(`two Figma nodes sync to "${name}"; skipping the second`); continue; }
+    await exportOne(top, kind, name);
+  }
+  // components the designs use that aren't synced yet, wherever they are (and the ones those use)
+  for (let more = [...ctx.used!]; more.length; more = [...ctx.used!].filter(([n]) => !seen.has(n))) {
+    for (const [name, comp] of more) {
+      if (seen.has(name)) {
+        if (nodeOf.get(name) !== comp) log.warn(`"${comp.name}" on page "${pageOf(comp).name}" has the same name as another synced design, "${name}"; instances of it are saved as instances of that one (rename one of them)`);
+        continue;
+      }
+      await exportOne(comp, "component", name, ` (used by the designs; it's on page "${pageOf(comp).name}")`);
+    }
   }
   const off = new Set(unsynced());
   for (const name of byName.keys()) if (!seen.has(name) && !off.has(name)) log.warn(`"${name}" is in the repo but not in Figma; not deleted (remove the file by hand if intended)`);
-  Object.assign(changes.base64, ctx.assets);
+  // assets the repo already has, byte for byte, aren't changes
+  for (const [p, b64] of Object.entries(ctx.assets)) if (bundle.assets?.[p] !== b64) changes.base64[p] = b64;
   return changes;
 }
 

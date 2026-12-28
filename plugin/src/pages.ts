@@ -1,4 +1,5 @@
-// Where designs live in the Figma file. Components are on the Components page. Screens can be on any page:
+// Where designs live in the Figma file. Components are on the Components page, plus components on other pages
+// that synced designs use (push exports those too and marks them). Screens can be on any page:
 // a screen is a top-level frame (or one in a section) linked to a screen file by plugin data `design` and
 // `kind: "screen"`. Pull links the frames it builds; other frames are linked with "Sync selected frames".
 
@@ -36,6 +37,25 @@ export async function findPage(name: string): Promise<PageNode | undefined> {
   return unmarked.find((p) => p.name === name);
 }
 
+/**
+ * Every component synced to a component file: the components on the Components page, and components elsewhere
+ * that push exported because a synced design uses them (plugin data `design`). Not library copies.
+ */
+export async function componentNodes(): Promise<(ComponentNode | ComponentSetNode)[]> {
+  const isComp = (n: BaseNode): n is ComponentNode | ComponentSetNode => n.type === "COMPONENT" || n.type === "COMPONENT_SET";
+  const compPage = await findPage(PAGE_COMPONENTS);
+  const libPage = await findPage(PAGE_LIBRARIES);
+  const out: (ComponentNode | ComponentSetNode)[] = [];
+  if (compPage) { await compPage.loadAsync(); out.push(...topNodes(compPage).filter(isComp)); }
+  for (const page of figma.root.children) {
+    if (page === compPage || page === libPage) continue;
+    await page.loadAsync();
+    for (const n of page.findAllWithCriteria({ types: ["COMPONENT", "COMPONENT_SET"] }))
+      if (isComp(n) && n.parent?.type !== "COMPONENT_SET" && getData(n, "design") && !getData(n, "library")) out.push(n);
+  }
+  return out;
+}
+
 export const pageOf = (n: BaseNode): PageNode => {
   let p: BaseNode | null = n;
   while (p && p.type !== "PAGE") p = p.parent;
@@ -69,8 +89,7 @@ export const screenName = (layer: string) => layer.split("/").map(slug).join("/"
 /** Link frames to screen files, named after the layers. The next push writes them. */
 export async function linkFrames(nodes: readonly SceneNode[], log: Log) {
   const taken = new Set((await screenFrames()).map((f) => getData<string>(f, "design")!));
-  const comps = await findPage(PAGE_COMPONENTS);
-  if (comps) { await comps.loadAsync(); for (const n of topNodes(comps)) { const d = getData<string>(n, "design"); if (d) taken.add(d); } }
+  for (const n of await componentNodes()) taken.add(getData<string>(n, "design") ?? slug(n.name));
   const off = new Set(unsynced());
   for (const n of nodes) {
     if (isScreen(n)) { log.info(`"${n.name}" already syncs to screens/${getData<string>(n, "design")}.json`); continue; }
