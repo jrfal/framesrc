@@ -28,6 +28,13 @@ figma.ui.onmessage = async (msg: Msg) => {
   const log = new Log();
   try {
     if (msg.type === "pull") {
+      // an empty project (a new repo) has nothing to pull, and pulling it would remove the tokens an earlier pull made
+      if (!Object.keys(msg.bundle.tokens).length && !Object.keys(msg.bundle.designs).length) {
+        log.info("The project has no design files yet, so there is nothing to pull. Push to create them from this Figma file.");
+        figma.notify("Nothing to pull: the project is empty");
+        figma.ui.postMessage({ type: "pulled", log: log.lines });
+        return;
+      }
       // pulling rebuilds designs from the files; don't silently drop Figma edits that weren't pushed
       if (!msg.force && ((await findPage(PAGE_COMPONENTS)) || (await screenFrames()).length)) {
         // compare Figma with what the last pull put there: files that changed in the repo since aren't Figma edits

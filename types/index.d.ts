@@ -118,7 +118,7 @@ export function readProject(dir: string): ProjectBundle;
 
 /**
  * Serves a project to the Figma plugin on 127.0.0.1. Writes only under tokens/, components/, screens/ and
- * assets/, and validates after each write. Throws if the folder has no design files.
+ * assets/, and validates after each write. Serves an empty folder too, with a warning: the first push creates its files.
  * @param dir the project folder (default: the current folder)
  */
 export function serve(dir?: string, options?: {

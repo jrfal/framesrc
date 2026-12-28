@@ -90,9 +90,6 @@ r = cli("validate", "--nope");
 check(r.code === 2 && r.out.includes("--nope"), "an unknown option exits 2", r.out);
 r = cli("serve", "example", "--port", "abc");
 check(r.code === 2 && r.out.includes("invalid port"), "framesrc serve rejects a bad port", r.out);
-mkdirSync(join(tmp, "empty"));
-r = cli("serve", "empty");
-check(r.code === 1 && r.out.includes("No design files found"), "framesrc serve refuses a folder without design files", r.out);
 
 // ---------- server ----------
 const logs = [];
@@ -113,6 +110,24 @@ try {
   check(logs.some((l) => l.startsWith("serving ")), "serve() logs through the log option", logs.join("\n"));
 } finally {
   server.close();
+}
+
+// an empty folder is served with a warning, and the first push creates its files
+const empty = join(tmp, "empty");
+mkdirSync(empty);
+const emptyLogs = [];
+const server2 = framesrc.serve(empty, { port: 0, log: (l) => emptyLogs.push(l) });
+await new Promise((ok) => server2.once("listening", ok));
+try {
+  const base2 = `http://127.0.0.1:${server2.address().port}`;
+  check(emptyLogs.some((l) => l.startsWith("warning: no design files here yet")), "serve() warns about an empty folder", emptyLogs.join("\n"));
+  const bundle = await (await fetch(`${base2}/project`)).json();
+  check(!Object.keys(bundle.tokens).length && !Object.keys(bundle.designs).length, "GET /project sends an empty project", JSON.stringify(bundle));
+  const screen = { formatVersion: "0.1", kind: "screen", name: "first", root: { id: "first", type: "box" } };
+  const res = await (await fetch(`${base2}/files`, { method: "POST", body: JSON.stringify({ json: { "screens/first.json": screen } }) })).json();
+  check(res.validationOk && existsSync(join(empty, "screens/first.json")), "the first push into an empty folder creates its folders and files", JSON.stringify(res));
+} finally {
+  server2.close();
 }
 
 rmSync(tmp, { recursive: true, force: true });

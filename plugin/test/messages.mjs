@@ -31,6 +31,11 @@ let r = await send({ type: "pull", bundle });
 check(r.type === "pulled", `first pull imports (${r.type})`);
 r = await send({ type: "pull", bundle });
 check(r.type === "pulled", `pull with nothing unpushed goes straight through (${r.type})`);
+// an empty project (a new repo, served before its first push) pulls nothing and keeps what Figma has
+const varsBefore = (await figma.variables.getLocalVariablesAsync()).length;
+r = await send({ type: "pull", bundle: { root: "/new", tokens: {}, designs: {}, assets: {} } });
+check(r.type === "pulled" && r.log.some((l) => l.msg.includes("nothing to pull")) && (await figma.variables.getLocalVariablesAsync()).length === varsBefore && varsBefore > 0,
+  `pulling an empty project changes nothing (${r.type}, ${varsBefore} variables)`);
 const screens = figma.root.children.find((p) => p.name === "Screens");
 const title = screens.children[0].findAll((n) => n.type === "TEXT" && n.characters === "Team")[0];
 title.characters = "Edited in Figma";

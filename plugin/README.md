@@ -19,6 +19,8 @@ You need [Node.js](https://nodejs.org) 20 or later, the Figma desktop app, and a
 
    It serves the project to the plugin on `http://localhost:4400`. It only listens on your computer, and only writes under `tokens/`, `components/`, `screens/` and `assets/`.
 
+   The folder you serve holds `tokens/`, `components/` and `screens/` directly. In a new repo it can start empty: the server warns, pull has nothing to do, and your first push creates the files from the Figma file. Push saves its local variables, text styles and shadow styles, the components on a page named **Components**, and the frames you link with **Sync selected frames**.
+
 2. **Run the plugin in Figma**: install **framesrc** from the Figma Community, open the Figma file you want to sync, and choose **Plugins → framesrc**.
 
 3. **Pull from repo** builds the project in the Figma file: variables and styles from the tokens, components on a **Components** page, and screens on a **Screens** page. You can rename those pages, move components into sections, and move screens to any page. Pull updates them where they are.
