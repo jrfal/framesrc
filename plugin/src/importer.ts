@@ -94,9 +94,24 @@ async function build(d: DNode, parent: BaseNode & ChildrenMixin, ctx: Ctx, targe
   let node: SceneNode;
   switch (d.type) {
     case "box": node = target ?? figma.createFrame(); if (!target) parent.appendChild(node); await applyBox(node as Frameish, d, ctx); break;
-    case "text": node = figma.createText(); parent.appendChild(node); await applyText(node as TextNode, d, ctx); break;
-    case "image": node = figma.createRectangle(); parent.appendChild(node); await applyImage(node as RectangleNode, d, ctx); break;
-    case "vector": node = await createVector(d, ctx); parent.appendChild(node); break;
+    case "vector": {
+      const frame = await createVector(d, ctx) as FrameNode;
+      if (!target) { node = frame; parent.appendChild(node); break; }
+      // a component whose root is a vector (an icon): the component is the vector, holding the SVG's shapes
+      node = target;
+      target.resize(frame.width, frame.height);
+      target.fills = [];
+      target.clipsContent = false;
+      for (const c of [...frame.children]) target.appendChild(c);
+      setData(target, "vector", getData(frame, "vector"));
+      frame.remove();
+      break;
+    }
+    case "text": case "image":
+      if (target) { ctx.log.warn(`${ctx.where}: a component's root must be a box or a vector in Figma; the ${d.type} is built as a box`); node = target; await applyBox(node as Frameish, { ...d, type: "box" } as DNode, ctx); break; }
+      if (d.type === "text") { node = figma.createText(); parent.appendChild(node); await applyText(node as TextNode, d, ctx); }
+      else { node = figma.createRectangle(); parent.appendChild(node); await applyImage(node as RectangleNode, d, ctx); }
+      break;
     case "instance": {
       const inst = await createInstance(d, ctx);
       if (!inst) return null;
@@ -417,6 +432,8 @@ async function createVector(d: DNode, ctx: Ctx): Promise<SceneNode> {
     if (strokePaint && Array.isArray(g.strokes) && g.strokes.some((p: Paint_x) => p.type === "SOLID")) g.strokes = [strokePaint];
   }
   if (d.strokeWidth !== undefined) for (const v of frame.findAll(() => true)) if ("strokeWeight" in v && (v as GeometryMixin).strokes.length) (v as VectorNode).strokeWeight = num(d.strokeWidth, ctx);
+  // the SVG's shapes scale with the node, so a 24x24 path drawn at 20x20 (or an instance resized) shows whole
+  for (const c of frame.children) if ("constraints" in c) (c as VectorNode).constraints = { horizontal: "SCALE", vertical: "SCALE" };
   setData(frame, "vector", { src: d.src ?? null, path: d.path ?? null });
   return frame;
 }
@@ -425,6 +442,22 @@ function decodeUtf8(bytes: Uint8Array): string {
   let s = "";
   for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
   try { return decodeURIComponent(escape(s)); } catch { return s; }
+}
+
+// The variant of `set` to swap in through property `base` of an instance of `comp`: the one with the variant props
+// the component file gives the swapped instance, for this instance's props (an icon's tone=inverse in a primary
+// button). Figma doesn't keep the old variant's properties on a swap, so without this every swap would show the
+// set's default variant. Read from the file, not from Figma's layers, so it doesn't depend on what Figma reports.
+function swapVariant(set: ComponentSetNode, comp: DesignFile, props: Record<string, unknown>, base: string): ComponentNode {
+  const nodes: DNode[] = [];
+  const walk = (n: DNode) => { nodes.push(n); childList(n).forEach(walk); };
+  walk(applyVariants(comp, props));
+  const swapped = nodes.find((n) => n.type === "instance" && n.component === `{props.${base}}`);
+  const want: Record<string, string> = {};
+  for (const [k, v] of Object.entries(swapped?.props ?? {})) want[k] = String(isPropRef(v) ? props[propName(v as string)] : v);
+  const variants = set.children.filter((c): c is ComponentNode => c.type === "COMPONENT");
+  const matches = (c: ComponentNode) => Object.entries(c.variantProperties ?? {}).every(([k, v]) => !(figmaPropName(k) in want) || want[figmaPropName(k)] === v);
+  return variants.find(matches) ?? set.defaultVariant;
 }
 
 async function createInstance(d: DNode, ctx: Ctx): Promise<InstanceNode | null> {
@@ -448,11 +481,18 @@ async function createInstance(d: DNode, ctx: Ctx): Promise<InstanceNode | null> 
       // defaults are the component property's own; a value set here is written in this design's project
       if (!(base in (d.props ?? {}))) continue;
       const t = ctx.registry.get(qualify(String(props[base]), ctx));
-      if (t) set[key] = (t.type === "COMPONENT_SET" ? t.defaultVariant : t).id;
+      if (t) set[key] = (t.type === "COMPONENT_SET" ? swapVariant(t, comp, props, base) : t).id;
     } else if (def.type === "BOOLEAN") set[key] = Boolean(props[base]);
     else if (def.type === "TEXT" && pdef) set[key] = String(props[base]);
   }
   if (Object.keys(set).length) inst.setProperties(set);
+  // say so if Figma shows another component than the one a swap asked for (not seen yet; see swapVariant)
+  for (const [key, id] of Object.entries(set)) {
+    if (inst.componentProperties[key]?.type !== "INSTANCE_SWAP") continue;
+    const bound = inst.findAll((n) => n.type === "INSTANCE" && n.componentPropertyReferences?.mainComponent === key)[0] as InstanceNode | undefined;
+    const shown = bound ? await bound.getMainComponentAsync() : null;
+    if (bound && shown?.id !== id) ctx.log.info(`${ctx.where}>${d.id}: swapped "${figmaPropName(key)}" to ${id}, but Figma shows ${shown ? `"${shown.parent?.type === "COMPONENT_SET" ? `${shown.parent.name} ` : ""}${shown.name}" (${shown.id})` : "nothing"}`);
+  }
   await fillSlots(inst, main, d, comp, ctx);
   if (swap) ctx.pending.push({ node: inst, field: "mainComponent", prop: swap });
   return inst;
@@ -760,6 +800,12 @@ export async function importProject(bundle: ProjectBundle, log: Log) {
     await libPage.loadAsync();
     for (const n of topNodes(libPage)) if (getData(n, "library") && !copies.has(getData<string>(n, "design") ?? "")) n.remove();
   }
+
+  // older pulls built a component's vector root next to the component instead of into it: remove those leftovers
+  // (a frame with vector data that is no design's, at the top of the Components page)
+  await compPage.loadAsync();
+  const loose = topNodes(compPage).filter((n) => n.type === "FRAME" && getData(n, "vector") && !getData(n, "design"));
+  if (loose.length) { for (const n of loose) n.remove(); log.info(`removed ${loose.length} loose vector frames an older pull left on the ${compPage.name} page`); }
 
   // own components: rebuilt where they are (the Components page, or another page push found them on); new ones go on the Components page
   const comps = new Map((await componentNodes()).map((c) => [getData<string>(c, "design") ?? "", c]));

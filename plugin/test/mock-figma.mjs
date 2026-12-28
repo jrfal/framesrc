@@ -24,7 +24,15 @@ class Base {
     for (const c of this.children ?? []) c.remove?.();
   }
   _get(f) { return f === "characters" ? this._chars : this[f]; }
-  resize(w, h) { this.width = w; this.height = h; }
+  // like Figma's resize: children with SCALE constraints scale along
+  resize(w, h) {
+    const sx = this.width ? w / this.width : 1, sy = this.height ? h / this.height : 1;
+    for (const c of this.children ?? []) {
+      if (c.constraints?.horizontal === "SCALE") { c.x = (c.x ?? 0) * sx; c.width *= sx; }
+      if (c.constraints?.vertical === "SCALE") { c.y = (c.y ?? 0) * sy; c.height *= sy; }
+    }
+    this.width = w; this.height = h;
+  }
   rescale(f) { this.width *= f; this.height *= f; }
   setBoundVariable(field, v) {
     const alias = v ? { type: "VARIABLE_ALIAS", id: v.id } : undefined;
@@ -189,6 +197,12 @@ class Instance extends Frame {
       const r = n.componentPropertyReferences;
       if (r.characters && props[r.characters]) n._chars = String(props[r.characters].value);
       if (r.visible && props[r.visible]) n.visible = Boolean(props[r.visible].value);
+      // like Figma: a swap set on this instance replaces the bound nested instance's main component outright,
+      // without keeping the variant properties it had (so the importer has to pick the matching variant)
+      if (r.mainComponent && n.type === "INSTANCE" && r.mainComponent in this._values) {
+        const m = registry.get(String(this._values[r.mainComponent]));
+        if (m && n.main !== m) { n.main = m; n.syncChildren(); }
+      }
     }
   }
   // like Figma: direct overrides inside this instance (prop-driven changes show up too; inherited ones don't).
@@ -403,7 +417,7 @@ export function installFigma({ library = [] } = {}) {
       v.strokes = svg.includes("stroke=") ? [{ type: "SOLID", color: { r: 0, g: 0, b: 0 } }] : [];
       f.appendChild(v);
       const m = svg.match(/width="(\d+)"[^>]*height="(\d+)"/);
-      if (m) f.resize(+m[1], +m[2]);
+      if (m) { f.width = +m[1]; f.height = +m[2]; v.x = 0; v.y = 0; v.width = +m[1]; v.height = +m[2]; } // like Figma: the shape spans the SVG's box
       return f;
     },
     combineAsVariants: (comps, parent) => {
