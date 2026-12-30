@@ -47,6 +47,7 @@ Components sync without linking. Everything on the **Components** page syncs, an
 - **"port 4400 is already in use"** when starting the server: another `framesrc serve` is probably running, maybe for another project. Stop it first. The plugin only connects to port 4400, so `--port` won't help.
 - **"Project: …" shows the wrong folder**: the plugin syncs whatever project the running server serves. Stop it and start it in the right folder.
 - **Pull paused with a list of files**: Figma has edits that aren't in the repo. Push first to keep them, or choose **Pull anyway** to replace them with the repo's version.
+- **"Pull stopped: … in a framesrc version this plugin doesn't support"**: a design file declares a newer `formatVersion` than the plugin reads (0.1 and 0.2). Update the plugin. Push still works, but leaves those files unchanged.
 - **Something in Figma looks wrong after a pull**: the plugin's log lists warnings and errors for each design. Please include those lines when you report a problem.
 
 ### Status
@@ -69,8 +70,8 @@ The manifest allows network access to `http://localhost:4400` only, and the UI a
 ### Publishing
 
 1. **Set the plugin id.** Figma assigns an id when you publish a new plugin (Plugins → Development → Publish). Put it in `manifest.json` in place of `framesrc-dev`, and commit it.
-2. **Build** with `npm run build`. Figma publishes `dist/code.js` and `dist/ui.html`, as named in the manifest.
-3. **Describe network access** in the listing: the plugin only talks to `http://localhost:4400`, the `framesrc serve` process on the user's own computer. The manifest's `reasoning` says the same.
+2. **Link the privacy policy and describe network access.** [PRIVACY.md](PRIVACY.md) is published at https://framesrc.dev/privacy/. Give that URL on the Community listing. Say there, and in Figma's security disclosure, that the plugin only talks to `http://localhost:4400`, the `framesrc serve` process on the user's own computer, and sends nothing to outside services. The manifest's `reasoning` says the same. Update the policy before publishing a version that handles data differently.
+3. **Build** with `npm run build`. Figma publishes `dist/code.js` and `dist/ui.html`, as named in the manifest.
 4. **Test the published version** before announcing it: install it from its Community page, not the development manifest, and pull and push a project. It hasn't been checked yet that Figma accepts `http://localhost:4400` in `allowedDomains` for a published plugin. A private or organization-only release is a good first step.
 
 ## What maps to what
@@ -131,6 +132,7 @@ Library tokens work the same way. If the token file records keys, pull links the
 - **Push shows the file list** and writes nothing until you confirm. The server then runs the validator and shows its output.
 - **The server only writes** under `tokens/`, `components/`, `screens/` and `assets/`, and only listens on 127.0.0.1.
 - **Pull updates in place.** Components and component sets are updated without being recreated, so instances elsewhere in the Figma file stay linked.
+- **Files in a newer format are left alone.** Pull won't build a project that has a design file in a `formatVersion` the plugin doesn't support, since it could misread it. Push never writes over such a file.
 - **Nothing is ever deleted from the repo.** If a design exists in the repo but not in Figma, push reports it and leaves the file alone.
 
 ## Limitations (v0.1)

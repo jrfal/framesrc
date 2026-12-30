@@ -6,6 +6,7 @@
 //   /spec/                    SPEC.md as HTML
 //   /schema/<version>/*.json  each schema, at the URL in its $id
 //   /docs/<name>/             each docs/*.md as HTML, and /docs/<name>.md as the Markdown itself (for agents)
+//   /privacy/                 plugin/PRIVACY.md as HTML: the Figma plugin's privacy policy
 //   /examples/<project>/      each example project, rendered by lib/render.mjs, with its source files
 //
 // Links between repo files are rewritten to their place on the site; links to anything else in the
@@ -75,6 +76,7 @@ function siteLink(href, from = ".") {
   if (doc) return `/docs/${doc[1]}/${frag}`;
   if (p === "README.md") return `/${frag}`;
   if (p === "SPEC.md") return `/spec/${frag}`;
+  if (p === "plugin/PRIVACY.md") return `/privacy/${frag}`;
   if (p === "schema/" || p === "schema") return `/schema/`;
   if (schemaUrls[p]) return schemaUrls[p] + frag;
   const ex = EXAMPLES.find((e) => p === e || p === `${e}/`);
@@ -144,6 +146,9 @@ write(join(out, "index.html"), page({ title: "framesrc: UI designs that live in 
 
 const spec = markdown("SPEC.md", "../");
 write(join(out, "spec/index.html"), page({ title: spec.title, body: spec.html, current: "/spec/", base: "../" }));
+
+const privacy = markdown("plugin/PRIVACY.md", "../");
+write(join(out, "privacy/index.html"), page({ title: privacy.title, body: privacy.html, base: "../" }));
 
 const docs = readdirSync(join(repoRoot, "docs")).filter((f) => f.endsWith(".md")).sort();
 for (const f of docs) {

@@ -6,6 +6,7 @@ import { exportProject } from "./exporter";
 import { findPage, screenFrames, linkFrames, unlinkFrames, selectionInfo, syncedFrames, showNode, PAGE_COMPONENTS } from "./pages";
 import { Log } from "./log";
 import { pulledBundle } from "./baseline";
+import { unsupportedFiles, keepSupported, updateHint } from "./versions";
 
 figma.showUI(__html__, { width: 440, height: 600, themeColors: true });
 
@@ -45,6 +46,14 @@ figma.ui.onmessage = async (msg: Msg) => {
         figma.ui.postMessage({ type: "pulled", log: log.lines });
         return;
       }
+      // a file in a format version this plugin doesn't know could be misread, and a later push would write that back
+      const unknown = unsupportedFiles(msg.bundle);
+      if (unknown.length) {
+        log.error(`Pull stopped: ${unknown.length === 1 ? "this file is" : "these files are"} in a framesrc version this plugin doesn't support:\n${unknown.map((f) => `  ${f}`).join("\n")}\n${updateHint}`);
+        figma.notify("Pull stopped: the project needs a newer plugin", { error: true });
+        figma.ui.postMessage({ type: "failed", log: log.lines });
+        return;
+      }
       // pulling rebuilds designs from the files; don't silently drop Figma edits that weren't pushed
       if (!msg.force && ((await findPage(PAGE_COMPONENTS)) || (await screenFrames()).length)) {
         // compare Figma with what the last pull put there: files that changed in the repo since aren't Figma edits
@@ -59,7 +68,7 @@ figma.ui.onmessage = async (msg: Msg) => {
       await postSynced();
       figma.ui.postMessage({ type: "pulled", log: log.lines });
     } else if (msg.type === "push") {
-      const changes = await exportProject(msg.bundle, log);
+      const changes = keepSupported(await exportProject(msg.bundle, log), msg.bundle, log);
       figma.ui.postMessage({ type: "changes", changes, log: log.lines });
     } else if (msg.type === "link" || msg.type === "unlink") {
       const sel = figma.currentPage.selection;
