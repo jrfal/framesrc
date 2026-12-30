@@ -1,6 +1,6 @@
 {
   "name": "framesrc",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "framesrc: a file format for UI designs that live in your repo. Validator, renderer, formatter and schemas.",
   "keywords": [
     "design",
