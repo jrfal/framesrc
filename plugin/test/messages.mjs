@@ -18,7 +18,7 @@ const figma = installFigma();
 const sent = [];
 let resolveNext;
 figma.showUI = () => {};
-figma.ui = { postMessage: (m) => { sent.push(m); if (m.type !== "settings") resolveNext?.(m); } };
+figma.ui = { postMessage: (m) => { sent.push(m); if (m.type !== "settings" && m.type !== "selection" && m.type !== "synced") resolveNext?.(m); } };
 figma.clientStorage = { getAsync: async () => undefined, setAsync: async () => {} };
 globalThis.__html__ = "";
 new Function(readFileSync("dist/code.js", "utf8"))();

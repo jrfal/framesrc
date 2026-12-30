@@ -403,6 +403,9 @@ export function installFigma({ library = [] } = {}) {
     _handlers: {},
     on: (ev, fn) => { (figma._handlers[ev] ??= []).push(fn); },
     _emit: (ev) => { for (const fn of figma._handlers[ev] ?? []) fn(); },
+    setCurrentPageAsync: async (page) => { await page.loadAsync?.(); figma.currentPage = page; figma._emit("currentpagechange"); },
+    // the mock doesn't draw, so the viewport only remembers what it was asked to show
+    viewport: { scrollAndZoomIntoView(nodes) { this.shown = nodes; } },
     createPage: () => { const p = new Page("Page"); root.appendChild(p); return p; },
     createSection: () => { const s = new Section(); figma.currentPage.appendChild(s); return s; },
     createFrame: () => new Frame(),

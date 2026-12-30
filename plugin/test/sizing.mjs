@@ -41,4 +41,28 @@ const bundle = (designs) => ({ root: "x", tokens: {}, designs, assets: {}, libra
   check(changed.length === 0, `push right after pull changes nothing (got: ${changed.join(", ") || "none"})`);
 }
 
+// The root an instance takes its size from is the one after its variants: a button that fills by default
+// and hugs at size=small hugs when an instance sets size=small (seen: a Copy button stretched across a row).
+{
+  const designs = {
+    "components/button.json": { kind: "component", name: "button", props: { size: { type: "enum", values: ["default", "small"], default: "default" } },
+      root: { id: "root", type: "box", width: "fill", layout: { direction: "row" } },
+      variants: { "size=small": { root: { width: "hug" } } } },
+    "screens/s.json": { kind: "screen", name: "s", root: { id: "screen-root", type: "box", width: 400, layout: { direction: "row" }, children: [
+      { id: "big", type: "instance", component: "button" },
+      { id: "small", type: "instance", component: "button", props: { size: "small" } },
+    ] } },
+  };
+  const figma = installFigma();
+  const log = new Log();
+  const b = bundle(designs);
+  await importProject(b, log);
+  const [big, small] = ["big", "small"].map((id) => onScreen(figma, id));
+  check(big.layoutSizingHorizontal === "FILL", `an instance of the default variant fills like its root (${sizing(big)})`);
+  check(small.layoutSizingHorizontal === "HUG", `an instance whose variant hugs hugs too (${sizing(small)})`);
+  const c = await exportProject(b, new Log());
+  const changed = [...Object.keys(c.json), ...Object.keys(c.base64)];
+  check(changed.length === 0, `push right after pull changes nothing (got: ${changed.join(", ") || "none"})`);
+}
+
 if (failures) { console.log(`${failures} failed`); process.exit(1); }

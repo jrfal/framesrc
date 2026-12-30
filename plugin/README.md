@@ -36,6 +36,7 @@ Pull won't silently overwrite Figma edits you haven't pushed: it lists them and 
 A screen in the repo is a frame in Figma, at the top of any page or in a section. Only frames linked to a screen file sync. Pull links the screens it builds. Other frames, like sketches, are never pushed until you link them. The plugin shows whether the selected frames sync:
 
 - **Sync selected frames** links them. Each becomes `screens/<name>.json` on the next push, named after the layer: "Settings / Profile" becomes `screens/settings/profile.json`. If the name is taken, a number is added.
+- **Synced frames** lists every linked frame, with its page and file. Click one to select it and scroll to it.
 - **Stop syncing** unlinks the selected screens. Their files stay in the repo, and pull won't add them to this Figma file again. To sync one again, select a frame with the same name, choose **Sync selected frames**, and pull.
 
 Components sync without linking. Everything on the **Components** page syncs, and so does any component a synced design uses, on any page. The file name comes from the layer name: "Post card" becomes `components/post-card.json`. Figma property names become prop names: "Show image" becomes `showImage`. Figma keeps its own names when you pull.

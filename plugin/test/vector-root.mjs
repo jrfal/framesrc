@@ -6,7 +6,7 @@ import { installFigma } from "./mock-figma.mjs";
 const figma = installFigma();
 let resolveNext;
 figma.showUI = () => {};
-figma.ui = { postMessage: (m) => { if (m.type !== "selection") resolveNext?.(m); } };
+figma.ui = { postMessage: (m) => { if (m.type !== "selection" && m.type !== "synced") resolveNext?.(m); } };
 globalThis.__html__ = "";
 new Function(readFileSync("dist/code.js", "utf8"))();
 const send = (m) => new Promise((r) => { resolveNext = r; figma.ui.onmessage(m); });

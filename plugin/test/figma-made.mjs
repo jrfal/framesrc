@@ -9,7 +9,7 @@ import { validate, formatReport } from "../../lib/index.mjs";
 const figma = installFigma();
 let resolveNext;
 figma.showUI = () => {};
-figma.ui = { postMessage: (m) => { if (m.type !== "selection") resolveNext?.(m); } };
+figma.ui = { postMessage: (m) => { if (m.type !== "selection" && m.type !== "synced") resolveNext?.(m); } };
 figma.clientStorage = { getAsync: async () => undefined, setAsync: async () => {} };
 globalThis.__html__ = "";
 new Function(readFileSync("dist/code.js", "utf8"))();

@@ -123,11 +123,28 @@ export function unlinkFrames(nodes: readonly SceneNode[], log: Log) {
   setUnsynced(off);
 }
 
+/** Every linked frame, in page order, for the UI's list of synced frames. */
+export async function syncedFrames() {
+  return (await screenFrames()).map((f) => ({ id: f.id, name: f.name, page: pageOf(f).name, design: getData<string>(f, "design")! }));
+}
+
+/** Select a frame, on whatever page it's on, and scroll to it. */
+export async function showNode(id: string): Promise<boolean> {
+  const node = await figma.getNodeByIdAsync(id);
+  if (!node || node.type === "PAGE" || node.type === "DOCUMENT" || node.removed) return false;
+  const page = pageOf(node);
+  if (figma.currentPage !== page) await figma.setCurrentPageAsync(page);
+  page.selection = [node as SceneNode];
+  figma.viewport.scrollAndZoomIntoView([node as SceneNode]);
+  return true;
+}
+
 /** What the selection means for syncing, for the UI. */
 export function selectionInfo() {
   const sel = figma.currentPage.selection;
   return {
     synced: sel.filter(isScreen).map((n) => getData<string>(n, "design")!),
+    ids: sel.filter(isScreen).map((n) => n.id),
     linkable: sel.filter((n) => !isScreen(n) && canBeScreen(n)).length,
     other: sel.filter((n) => !isScreen(n) && !canBeScreen(n)).length,
   };

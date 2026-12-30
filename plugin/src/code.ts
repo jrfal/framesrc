@@ -3,7 +3,7 @@
 import type { ProjectBundle } from "./format";
 import { importProject } from "./importer";
 import { exportProject } from "./exporter";
-import { findPage, screenFrames, linkFrames, unlinkFrames, selectionInfo, PAGE_COMPONENTS } from "./pages";
+import { findPage, screenFrames, linkFrames, unlinkFrames, selectionInfo, syncedFrames, showNode, PAGE_COMPONENTS } from "./pages";
 import { Log } from "./log";
 import { pulledBundle } from "./baseline";
 
@@ -11,19 +11,29 @@ figma.showUI(__html__, { width: 440, height: 600, themeColors: true });
 
 // the UI shows which selected frames sync, and offers to link or unlink them
 const postSelection = () => figma.ui.postMessage({ type: "selection", ...selectionInfo() });
-figma.on("selectionchange", postSelection);
-figma.on("currentpagechange", postSelection);
-postSelection();
+// ...and lists every frame that syncs. Checking on selection changes catches renames and moves soon enough;
+// the list reads only the pages' top nodes and sections
+const postSynced = async () => figma.ui.postMessage({ type: "synced", frames: await syncedFrames() });
+const onSelection = () => { postSelection(); postSynced().catch(() => {}); };
+figma.on("selectionchange", onSelection);
+figma.on("currentpagechange", onSelection);
+onSelection();
 
 type Msg =
   | { type: "pull"; bundle: ProjectBundle; force?: boolean }
   | { type: "push"; bundle: ProjectBundle }
   | { type: "link" }
   | { type: "unlink" }
+  | { type: "show"; id: string }
   | { type: "notify"; text: string; error?: boolean };
 
 figma.ui.onmessage = async (msg: Msg) => {
   if (msg.type === "notify") { figma.notify(msg.text, { error: msg.error }); return; }
+  if (msg.type === "show") {
+    if (!(await showNode(msg.id))) figma.notify("That frame isn't in this file any more");
+    onSelection();
+    return;
+  }
 
   const log = new Log();
   try {
@@ -46,6 +56,7 @@ figma.ui.onmessage = async (msg: Msg) => {
       }
       await importProject(msg.bundle, log);
       figma.notify(`Pulled from repo${log.warnings ? ` with ${log.warnings} warnings` : ""}`);
+      await postSynced();
       figma.ui.postMessage({ type: "pulled", log: log.lines });
     } else if (msg.type === "push") {
       const changes = await exportProject(msg.bundle, log);
@@ -54,8 +65,9 @@ figma.ui.onmessage = async (msg: Msg) => {
       const sel = figma.currentPage.selection;
       if (msg.type === "link") await linkFrames(sel, log);
       else unlinkFrames(sel, log);
-      figma.ui.postMessage({ type: "linked", log: log.lines });
+      await postSynced();
       postSelection();
+      figma.ui.postMessage({ type: "linked", log: log.lines });
     }
   } catch (e) {
     log.error((e as Error).stack ?? String(e));

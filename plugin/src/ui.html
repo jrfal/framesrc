@@ -14,6 +14,18 @@
   #changes { display: none; border: 1px solid var(--figma-color-border, #ddd); border-radius: 6px; padding: 8px; }
   #changes ul { margin: 6px 0 8px; padding-left: 16px; max-height: 120px; overflow: auto; font-family: ui-monospace, monospace; }
   #sel { border: 1px solid var(--figma-color-border, #ddd); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  #synced { border: 1px solid var(--figma-color-border, #ddd); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+  #synced-head { display: flex; gap: 6px; padding: 0 8px 4px; }
+  #synced-count { color: var(--figma-color-text-secondary, #666); }
+  #synced-list { max-height: 150px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+  #synced-list p { padding: 0 8px; }
+  .frame { flex: none; display: block; width: 100%; text-align: left; padding: 4px 8px; border: none; border-radius: 6px; font-weight: 400; }
+  .frame:hover { background: var(--figma-color-bg-hover, #f5f5f5); }
+  .frame.selected { background: var(--figma-color-bg-selected, #e5f4ff); }
+  .frame-top { display: flex; gap: 8px; }
+  .frame-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .frame-page, .frame-path { color: var(--figma-color-text-secondary, #666); }
+  .frame-path { font: 11px/1.5 ui-monospace, monospace; }
   #logbox { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
   #loghead { display: flex; align-items: center; justify-content: space-between; }
   #copy { flex: none; padding: 2px 8px; font-size: 11px; font-weight: 500; }
@@ -32,6 +44,10 @@
   <div id="sel">
     <p id="sel-text" class="hint"></p>
     <div class="row"><button id="link">Sync selected frames</button><button id="unlink">Stop syncing</button></div>
+  </div>
+  <div id="synced">
+    <div id="synced-head"><strong>Synced frames</strong><span id="synced-count"></span></div>
+    <div id="synced-list"></div>
   </div>
   <div id="changes">
     <strong id="changes-title"></strong>
@@ -141,13 +157,43 @@
     $("link").disabled = !linkable;
     $("unlink").disabled = !synced.length;
   }
-  showSelection({ synced: [], linkable: 0, other: 0 });
+  showSelection({ synced: [], ids: [], linkable: 0, other: 0 });
+
+  // every frame that syncs to a screen file; a click selects the frame and scrolls to it
+  let frames = [], selectedIds = new Set();
+  function showSynced() {
+    $("synced-count").textContent = frames.length || "";
+    const list = $("synced-list");
+    list.textContent = "";
+    if (!frames.length) {
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = "No frames sync yet. Select frames and choose Sync selected frames.";
+      list.appendChild(p);
+      return;
+    }
+    for (const f of frames) {
+      const row = document.createElement("button");
+      row.className = "frame" + (selectedIds.has(f.id) ? " selected" : "");
+      row.title = "Select this frame";
+      const top = document.createElement("div"); top.className = "frame-top";
+      const name = document.createElement("span"); name.className = "frame-name"; name.textContent = f.name;
+      const page = document.createElement("span"); page.className = "frame-page"; page.textContent = f.page;
+      const path = document.createElement("div"); path.className = "frame-path"; path.textContent = `screens/${f.design}.json`;
+      top.append(name, page);
+      row.append(top, path);
+      row.onclick = () => post({ type: "show", id: f.id });
+      list.appendChild(row);
+    }
+  }
+  showSynced();
   $("cancel").onclick = () => { $("changes").style.display = "none"; pending = null; };
 
   onmessage = (e) => {
     const msg = e.data.pluginMessage;
     if (!msg) return;
-    if (msg.type === "selection") showSelection(msg);
+    if (msg.type === "selection") { showSelection(msg); selectedIds = new Set(msg.ids ?? []); showSynced(); }
+    if (msg.type === "synced") { frames = msg.frames; showSynced(); }
     if (msg.type === "linked") log(msg.log, true);
     if (msg.type === "pulled" || msg.type === "failed") { log(msg.log); log([{ level: "info", msg: msg.type === "pulled" ? "Done." : "Failed." }]); busy(false); }
     if (msg.type === "confirm-pull") {
