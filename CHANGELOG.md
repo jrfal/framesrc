@@ -2,7 +2,7 @@
 
 Changes to the framesrc format. [SPEC.md §11](SPEC.md#11-versioning) describes the versioning rules.
 
-## 0.2 (unreleased)
+## 0.2 (2026-12-29)
 
 ### Added
 
