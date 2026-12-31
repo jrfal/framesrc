@@ -140,6 +140,8 @@
       const out = await res.json();
       if (!res.ok) throw new Error(out.error || res.status);
       log([{ level: "info", msg: `Wrote ${out.written.length} files.` }]);
+      // the repo now holds these files, so the next pull mustn't take them for unpushed Figma edits
+      post({ type: "written", json: pending.json, written: out.written });
       if (out.validation) log([{ level: out.validationOk ? "info" : "warn", msg: "Validator:\n" + out.validation }]);
       post({ type: "notify", text: `Wrote ${out.written.length} files` });
     } catch (e) { log([{ level: "error", msg: `Write failed: ${e.message}` }]); }

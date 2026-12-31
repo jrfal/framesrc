@@ -19,6 +19,27 @@ export function rememberTokens(tokens: Record<string, unknown>) {
   setData(figma.root, "pulledTokens", kept);
 }
 
+/** After a push is written, the repo holds the pushed files: they're the new baseline, as if just pulled.
+ *  Without this, the next pull would take the pushed edits for unpushed ones. */
+export async function rememberPushed(json: Record<string, unknown>, written: string[]) {
+  const done = new Set(written);
+  const tops = [...(await componentNodes()), ...(await screenFrames())];
+  const listed = new Set(getData<string[]>(figma.root, "pulledTokens") ?? []);
+  for (const [path, content] of Object.entries(json)) {
+    if (!done.has(path)) continue;
+    if (path.endsWith(".tokens.json")) {
+      const keep = fits(content);
+      setData(figma.root, `pulled:${path}`, keep ? content : undefined);
+      if (keep) listed.add(path); else listed.delete(path);
+      continue;
+    }
+    const d = content as DesignFile;
+    const top = tops.find((n) => getData<string>(n, "design") === d.name);
+    if (top) rememberDesign(top, path, d);
+  }
+  setData(figma.root, "pulledTokens", [...listed]);
+}
+
 /** The bundle with each file replaced by what the last pull put into Figma, where that is known. */
 export async function pulledBundle(bundle: ProjectBundle): Promise<ProjectBundle> {
   const tokens: Record<string, unknown> = { ...bundle.tokens };

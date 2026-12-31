@@ -119,5 +119,31 @@ check(r.type === "pulled" && teamFrames().length === 1 && teamFrames()[0].parent
 r = await send({ type: "push", bundle: changed });
 check(r.type === "changes" && Object.keys(r.changes.json).length === 0, `push sees the screen inside a section (${Object.keys(r.changes?.json ?? {})})`);
 
+// once Write files succeeds, the repo holds the pushed files: a pull right after a push must not take the
+// pushed edits for unpushed ones (it used to pause and list the file just pushed)
+{
+  r = await send({ type: "pull", bundle: changed, force: true });
+  const text = teamFrames()[0].findAll((n) => n.type === "TEXT" && n.characters === "Changed in the repo")[0];
+  text.characters = "Edited in Figma";
+  const color = (await figma.variables.getLocalVariablesAsync()).find((v) => v.resolvedType === "COLOR");
+  const mode = Object.keys(color.valuesByMode)[0];
+  color.setValueForMode(mode, { r: 0.5, g: 0.25, b: 0.75, a: 1 });
+  r = await send({ type: "push", bundle: changed });
+  const files = Object.keys(r.changes.json);
+  check(files.includes("screens/team.json") && files.some((f) => f.endsWith(".tokens.json")), `push lists the edited screen and token file (${files})`);
+  // the UI reports what the server wrote
+  await figma.ui.onmessage({ type: "written", json: r.changes.json, written: files });
+  const repo = structuredClone(changed);
+  for (const f of files) (f.endsWith(".tokens.json") ? repo.tokens : repo.designs)[f] = r.changes.json[f];
+  r = await send({ type: "pull", bundle: repo });
+  check(r.type === "pulled", `pull right after a written push goes straight through (${r.type}: ${r.files ?? ""})`);
+  check(teamFrames()[0].findAll((n) => n.type === "TEXT" && n.characters === "Edited in Figma").length === 1, "the pushed edit is still there after the pull");
+  // a push that wasn't written (Cancel, or the write failed) leaves the edit unpushed
+  teamFrames()[0].findAll((n) => n.type === "TEXT" && n.characters === "Edited in Figma")[0].characters = "Not written";
+  r = await send({ type: "push", bundle: repo });
+  r = await send({ type: "pull", bundle: repo });
+  check(r.type === "confirm-pull" && r.files.includes("screens/team.json"), `pull still pauses for an edit whose push wasn't written (${r.type}: ${r.files ?? ""})`);
+}
+
 console.log(fail ? `${fail} failed` : "all passed");
 process.exit(fail ? 1 : 0);

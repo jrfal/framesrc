@@ -5,7 +5,7 @@ import { importProject } from "./importer";
 import { exportProject } from "./exporter";
 import { findPage, screenFrames, linkFrames, unlinkFrames, selectionInfo, syncedFrames, showNode, PAGE_COMPONENTS } from "./pages";
 import { Log } from "./log";
-import { pulledBundle } from "./baseline";
+import { pulledBundle, rememberPushed } from "./baseline";
 import { unsupportedFiles, keepSupported, updateHint } from "./versions";
 
 figma.showUI(__html__, { width: 440, height: 600, themeColors: true });
@@ -26,10 +26,12 @@ type Msg =
   | { type: "link" }
   | { type: "unlink" }
   | { type: "show"; id: string }
+  | { type: "written"; json: Record<string, unknown>; written: string[] }
   | { type: "notify"; text: string; error?: boolean };
 
 figma.ui.onmessage = async (msg: Msg) => {
   if (msg.type === "notify") { figma.notify(msg.text, { error: msg.error }); return; }
+  if (msg.type === "written") { await rememberPushed(msg.json, msg.written); return; }
   if (msg.type === "show") {
     if (!(await showNode(msg.id))) figma.notify("That frame isn't in this file any more");
     onSelection();
